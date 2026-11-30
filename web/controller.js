@@ -1,0 +1,99 @@
+import { MathUtils, Vector3 } from 'three';
+import {
+  ACCEL, BOB_LATERAL, BOB_VERTICAL, COLLISION_PASSES, COLLISION_STEP, DECEL,
+  EYE_HEIGHT, FAST_SPEED, FAST_STEP_LENGTH, MAX_DT, MOUSE_SENSITIVITY,
+  PITCH_LIMIT, PLAYER_RADIUS, WALK_SPEED, WALK_STEP_LENGTH,
+} from './config.js';
+import { pushOut } from './physics.js';
+
+export const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+export const FAST_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+
+export class WalkingController {
+  constructor(camera, colliders, spawn) {
+    this.camera = camera;
+    this.colliders = colliders;
+    this.root = new Vector3(spawn.x, 0, spawn.z);
+    this.yaw = spawn.yaw;
+    this.pitch = 0;
+    this.velocity = new Vector3();
+    this.velocityChange = new Vector3();
+    this.keys = new Set();
+    this.bobEnabled = true;
+    this.bobWeight = 0;
+    this.stride = 0;
+    this.update(0);
+  }
+
+  look(dx, dy) {
+    this.yaw -= dx * MOUSE_SENSITIVITY;
+    this.pitch = MathUtils.clamp(this.pitch - dy * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT);
+  }
+
+  stop() {
+    this.keys.clear();
+    this.velocity.set(0, 0, 0);
+  }
+
+  update(delta) {
+    const dt = Math.min(delta, MAX_DT);
+    const forward = Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
+    const right = Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
+    const isMoving = forward !== 0 || right !== 0;
+    const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const speed = fast ? FAST_SPEED : WALK_SPEED;
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+
+    // Ground movement uses yaw only, with local -Z forward.
+    this.velocityChange.set(right * cos - forward * sin, 0, -right * sin - forward * cos);
+    this.velocityChange.normalize().multiplyScalar(speed).sub(this.velocity);
+    this.velocityChange.clampLength(0, (isMoving ? ACCEL : DECEL) * dt);
+    this.velocity.add(this.velocityChange);
+
+    const distance = this.move(dt);
+    const stepLength = fast ? FAST_STEP_LENGTH : WALK_STEP_LENGTH;
+    const nextStride = this.stride + distance / stepLength;
+    const stepped = Math.floor(nextStride) > Math.floor(this.stride);
+    // Two steps complete one lateral cycle. Keep phase bounded while preserving either foot.
+    this.stride = nextStride % 2;
+
+    const bobTarget = dt > 0 ? Math.min(distance / (speed * dt), 1) : 0;
+    this.bobWeight = MathUtils.lerp(this.bobWeight, bobTarget, 1 - Math.exp(-10 * dt));
+    const weight = this.bobEnabled ? this.bobWeight * (fast ? 1.25 : 1) : 0;
+    const phase = this.stride * Math.PI * 2;
+    const lateral = BOB_LATERAL * weight * Math.sin(phase / 2);
+    const vertical = BOB_VERTICAL * weight * Math.sin(phase);
+    this.camera.position.set(this.root.x + cos * lateral, EYE_HEIGHT + vertical, this.root.z - sin * lateral);
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    return stepped;
+  }
+
+  move(dt) {
+    const steps = Math.ceil(this.velocity.length() * dt / COLLISION_STEP);
+    if (steps === 0) return 0;
+
+    const stepTime = dt / steps;
+    let distance = 0;
+    for (let i = 0; i < steps; i++) {
+      const previousX = this.root.x;
+      const previousZ = this.root.z;
+      this.root.addScaledVector(this.velocity, stepTime);
+      const targetX = this.root.x;
+      const targetZ = this.root.z;
+
+      for (let pass = 0; pass < COLLISION_PASSES; pass++) {
+        pushOut(this.root, PLAYER_RADIUS, this.colliders);
+      }
+
+      const dx = this.root.x - previousX;
+      const dz = this.root.z - previousZ;
+      if (this.root.x !== targetX || this.root.z !== targetZ) {
+        // Follow the resolved displacement so the component along a wall can keep moving.
+        this.velocity.set(dx / stepTime, 0, dz / stepTime);
+      }
+      distance += Math.hypot(dx, dz);
+    }
+    return distance;
+  }
+}

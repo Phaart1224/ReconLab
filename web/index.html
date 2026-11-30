@@ -1,42 +1,72 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>P3 Starter (three.js)</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #b8d6f7; font-family: system-ui, sans-serif; }
-  canvas { display: block; }
-  #hud { position: fixed; left: 12px; top: 10px; padding: 8px 12px; border-radius: 8px;
-         background: rgba(20, 30, 40, 0.55); color: #fff; font-size: 13px; line-height: 1.5; pointer-events: none; }
-  #hud b { color: #ffd35c; }
-</style>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-  }
-}
-</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReconLab</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three-r170/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-<div id="hud">
-  WASD move, Shift sprint, F throw ball, E wave<br>
-  Click: select or walk there (also on the minimap), drag: turn camera, wheel: zoom<br>
-  B colliders, M mute, F12 screenshot<br>
-  dog: <b id="dogstate">-</b> &nbsp; selected: <b id="selected">-</b> &nbsp; <span id="fps"></span>
-</div>
-<script>
-  // show loading errors on screen (for example when the page was opened as file://)
-  const showError = (msg) => {
-    const hud = document.getElementById('hud');
-    hud.innerHTML += `<br><b style="color:#ff8a80">Error:</b> ${msg}`;
-  };
-  addEventListener('error', (e) => showError(e.message));
-  addEventListener('unhandledrejection', (e) => showError(e.reason?.message ?? e.reason));
-  if (location.protocol === 'file:') showError('run a local server (see README) instead of opening the file directly');
-</script>
-<script type="module" src="./main.js"></script>
+  <main id="viewport" aria-label="ReconLab 실내 보행">
+    <div id="walk-hud" hidden>
+      <span>WASD 이동 · Shift 빠르게 · R 스캔 · Tab 점군 · M 음소거 · Esc 일시정지</span>
+      <output id="audio-status" aria-live="polite"></output>
+    </div>
+    <div id="scan-hud" hidden>
+      <output id="scan-state" aria-live="polite">스캔 대기</output>
+      <span id="scan-count">프레임 0 · 점 0</span>
+      <span id="scan-limit" hidden>점군 저장 한도 도달</span>
+    </div>
+    <aside id="sensor-preview" aria-label="마지막 RGB-D 프레임" hidden>
+      <figure>
+        <figcaption>RGB</figcaption>
+        <canvas id="rgb-preview" aria-label="센서 RGB 영상"></canvas>
+      </figure>
+      <figure>
+        <figcaption>깊이 <small>가까울수록 밝게</small></figcaption>
+        <canvas id="depth-preview" aria-label="센서 깊이 영상"></canvas>
+      </figure>
+    </aside>
+    <div id="map-menu" hidden>
+      <p id="map-empty">보행 모드에서 R 키로 스캔을 시작하세요.</p>
+      <button id="map-back" type="button">보행으로 돌아가기</button>
+      <button id="map-reset" type="button" disabled>복원 초기화</button>
+      <span>드래그 회전 · 휠 확대/축소</span>
+    </div>
+    <div id="walk-menu">
+      <section class="walk-panel" aria-labelledby="walk-title">
+        <h1 id="walk-title">ReconLab</h1>
+        <p id="walk-description">거실을 1인칭으로 둘러보세요.</p>
+        <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기</p>
+        <label class="setting"><input id="head-bob" type="checkbox" checked> 걸을 때 시점 흔들림</label>
+        <div class="walk-actions">
+          <button id="walk-start" type="button" disabled>걷기 시작</button>
+          <button id="map-open" type="button" disabled>점군 보기</button>
+        </div>
+        <p id="start-status" role="status"></p>
+        <noscript><p>장면을 열려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    const status = document.getElementById('start-status');
+    status.textContent = '장면을 불러오는 중…';
+    const timeout = setTimeout(() => {
+      status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
+    }, 8000);
+    import('./main.js').catch((error) => {
+      console.error(error);
+      status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
+    }).finally(() => clearTimeout(timeout));
+  </script>
 </body>
 </html>

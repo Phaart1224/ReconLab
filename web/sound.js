@@ -36,18 +36,18 @@ export class Sound {
     this.log = null;         // an array here records every play() call (used by tests)
   }
 
-  async load() {
+  async load(selectedRoles) {
     const roles = await (await fetch(SOUNDS + 'sounds.json')).json();
     const loader = new THREE.AudioLoader();
     for (const [role, r] of Object.entries(roles)) {
-      if (role.startsWith('_')) continue;
+      if (role.startsWith('_') || (selectedRoles && !selectedRoles.includes(role))) continue;
       this.roles[role] = r;
       this.buffers[role] = await Promise.all(r.files.map((f) => loader.loadAsync(SOUNDS + f)));
     }
   }
 
   resume() {
-    if (this.listener.context.state !== 'running') this.listener.context.resume();
+    if (this.listener.context.state !== 'running') return this.listener.context.resume();
   }
 
   // call once per frame: ears at the player's head, facing where the camera faces

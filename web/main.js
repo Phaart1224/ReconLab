@@ -1,350 +1,228 @@
-// P3 Starter (three.js): walk around a Kenney town with a dog that greets you and plays fetch.
-// Run a local server in the P3-Starter-Pack folder:  python -m http.server 8000
-// then open http://localhost:8000/web/
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { Animator, Dog, Player } from './actors.js';
-import { Ball, makeCollider, mouseRay, rayAABB, rayGround } from './physics.js';
-import { Minimap, RANGE, SIZE } from './minimap.js';
+import {
+  CAMERA_FAR, CAMERA_NEAR, CAMERA_VFOV, DEVICE_PIXEL_RATIO, DISPLAY_HEIGHT, DISPLAY_WIDTH, FOOTSTEP_VOLUME,
+} from './config.js';
+import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js';
+import { createTestScene } from './indoor.js';
+import { MapView } from './map-view.js';
+import { VoxelMap } from './mapper.js';
+import { ScanSession } from './scan.js';
+import { SensorPreview } from './sensor-preview.js';
+import { RgbdSensor } from './sensor.js';
 import { Sound } from './sound.js';
 
-const MODELS = '../assets/models/';
-const params = new URLSearchParams(location.search);   // test options: cam, demo, t
-const CLICK_PIXELS = 5;   // a press that moves less than this is a click, not a camera drag
+const viewport = document.getElementById('viewport');
+const menu = document.getElementById('walk-menu');
+const hud = document.getElementById('walk-hud');
+const description = document.getElementById('walk-description');
+const startButton = document.getElementById('walk-start');
+const startStatus = document.getElementById('start-status');
+const audioStatus = document.getElementById('audio-status');
+const headBob = document.getElementById('head-bob');
+const scanHud = document.getElementById('scan-hud');
+const scanState = document.getElementById('scan-state');
+const scanCount = document.getElementById('scan-count');
+const scanLimit = document.getElementById('scan-limit');
+const mapMenu = document.getElementById('map-menu');
+const mapEmpty = document.getElementById('map-empty');
+const mapOpen = document.getElementById('map-open');
+const mapBack = document.getElementById('map-back');
+const mapReset = document.getElementById('map-reset');
+const previews = document.getElementById('sensor-preview');
 
-// ------------------------------------------------------------ renderer and scene
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
+const canvas = document.createElement('canvas');
+const context = canvas.getContext('webgl2', { antialias: true });
+if (!context) throw new Error('WebGL2를 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인하세요.');
+
+const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+renderer.setPixelRatio(DEVICE_PIXEL_RATIO);
+renderer.setSize(DISPLAY_WIDTH, DISPLAY_HEIGHT, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.appendChild(renderer.domElement);
+canvas.tabIndex = 0;
+canvas.setAttribute('aria-label', '실내 3D 장면');
+viewport.append(canvas);
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 300);
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+const camera = new THREE.PerspectiveCamera(CAMERA_VFOV, DISPLAY_WIDTH / DISPLAY_HEIGHT, CAMERA_NEAR, CAMERA_FAR);
+const { scene, colliders, spawn } = createTestScene();
+const controller = new WalkingController(camera, colliders, spawn);
+controller.bobEnabled = headBob.checked;
+
+const map = new VoxelMap();
+const scan = new ScanSession(new RgbdSensor(renderer), map);
+const mapView = new MapView(canvas, map);
+const preview = new SensorPreview(document.getElementById('rgb-preview'), document.getElementById('depth-preview'));
+const scanLabels = { idle: '스캔 대기', scanning: '스캔 중', paused: '스캔 일시정지' };
+const formatCount = new Intl.NumberFormat('ko-KR');
+let mode = 'explore';
+let captureFailed = false;
+
+let sound;
+let audioUnavailable = false;
+function audioFailed(error) {
+  console.warn('Footstep audio unavailable:', error);
+  audioUnavailable = true;
+  audioStatus.textContent = '발소리 사용 불가';
+}
+try {
+  sound = new Sound(scene);
+  sound.load(['step_hard']).catch(audioFailed);
+} catch (error) {
+  audioFailed(error);
+}
+
+const isLocked = () => document.pointerLockElement === canvas;
+const isWalking = () => mode === 'explore' && isLocked();
+
+function updateScanHud() {
+  let label = captureFailed ? '스캔 오류' : scanLabels[scan.state];
+  if (isWalking() && scan.state === 'paused') label += captureFailed ? ' · R 재시도' : ' · R 재개';
+  if (scanState.textContent !== label) scanState.textContent = label;
+  scanCount.textContent = `프레임 ${formatCount.format(scan.frames)} · 점 ${formatCount.format(map.size)}`;
+  scanLimit.hidden = map.size < map.capacity;
+  previews.hidden = scan.frames === 0 || !(isWalking() || mode === 'map');
+  mapEmpty.hidden = map.size > 0;
+  mapReset.disabled = scan.frames === 0;
+}
+
+function updateModeUI() {
+  const mapMode = mode === 'map';
+  const walking = isWalking();
+  menu.hidden = mapMode || walking;
+  hud.hidden = !walking;
+  scanHud.hidden = !(mapMode || walking);
+  mapMenu.hidden = !mapMode;
+  mapView.controls.enabled = mapMode;
+  updateScanHud();
+}
+
+function setMode(nextMode) {
+  mode = nextMode;
+  scan.pause();
+  controller.stop();
+  if (isLocked()) document.exitPointerLock();
+  updateModeUI();
+  (mode === 'map' ? canvas : startButton).focus({ preventScroll: true });
+}
+
+function lockFailed(error) {
+  const detail = error?.message ? ` (${error.message})` : '';
+  startStatus.textContent = `마우스를 잠글 수 없습니다. 잠시 뒤 걷기 버튼을 다시 눌러주세요.${detail}`;
+}
+function startWalking() {
+  if (mode !== 'explore' || isLocked()) return;
+  startStatus.textContent = '';
+  sound?.resume()?.catch(audioFailed);
+  try {
+    if (!canvas.requestPointerLock) throw new Error('이 브라우저는 마우스 잠금을 지원하지 않습니다.');
+    const request = canvas.requestPointerLock();
+    request?.catch(lockFailed);
+  } catch (error) {
+    lockFailed(error);
+  }
+}
+
+document.addEventListener('pointerlockerror', () => {
+  if (!startStatus.textContent) lockFailed();
+});
+document.addEventListener('pointerlockchange', () => {
+  controller.stop();
+  if (isWalking()) {
+    startStatus.textContent = '';
+    canvas.focus({ preventScroll: true });
+  } else {
+    scan.pause();
+    description.textContent = '걷기를 일시정지했습니다.';
+    startButton.textContent = '계속 걷기';
+    if (mode === 'explore') startButton.focus({ preventScroll: true });
+  }
+  updateModeUI();
+});
+startButton.addEventListener('click', startWalking);
+canvas.addEventListener('click', startWalking);
+mapOpen.addEventListener('click', () => setMode('map'));
+mapBack.addEventListener('click', () => setMode('explore'));
+mapReset.addEventListener('click', () => {
+  scan.reset();
+  mapView.reset();
+  preview.reset();
+  captureFailed = false;
+  updateScanHud();
+  canvas.focus({ preventScroll: true });
+});
+headBob.addEventListener('change', () => {
+  controller.bobEnabled = headBob.checked;
 });
 
-const data = await (await fetch('../' + (params.get('scene') ?? 'scene.json'))).json();   // ?scene=other.json
-const sky = new THREE.Color('#b8d6f7');
-scene.background = sky;
-scene.fog = new THREE.FogExp2(sky, 0.012);
-
-// image-based ambient light from an HDRI (Poly Haven, CC0)
-const hdr = await new RGBELoader().loadAsync('../assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr');
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromEquirectangular(hdr).texture;
-scene.environmentIntensity = 0.6;
-hdr.dispose();
-
-// sun with a shadow camera that follows the player
-const sunDir = new THREE.Vector3(...data.sun.direction).normalize();
-const sun = new THREE.DirectionalLight(new THREE.Color(...data.sun.color), data.sun.intensity * 1.2);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 140 });
-sun.shadow.bias = -0.0005;
-sun.shadow.normalBias = 0.02;
-scene.add(sun, sun.target);
-
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(data.ground.size, data.ground.size),
-  new THREE.MeshStandardMaterial({ color: data.ground.color, roughness: 1 }));
-ground.rotation.x = -Math.PI / 2;
-ground.position.y = -0.02;     // 2 cm below y = 0, so road tiles never fight with the grass
-ground.receiveShadow = true;
-scene.add(ground);
-
-// ------------------------------------------------------------ models
-const loader = new GLTFLoader();
-const cache = new Map();
-function loadGLB(rel) {
-  if (!cache.has(rel)) cache.set(rel, loader.loadAsync(MODELS + rel));
-  return cache.get(rel);
-}
-
-async function place(desc) {
-  const gltf = await loadGLB(desc.model);
-  const kit = desc.model.split('/')[0];
-  // SkeletonUtils.clone also copies bones, so skinned characters can be instanced
-  const obj = SkeletonUtils.clone(gltf.scene);
-  obj.name = desc.model.split('/').pop().replace('.glb', '');
-  obj.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = o.receiveShadow = true;
-      if (o.material.map) o.material.map.magFilter = THREE.NearestFilter;   // crisp color atlas
-    }
-  });
-  obj.position.set(...(desc.pos ?? [0, 0, 0]));
-  obj.rotation.y = THREE.MathUtils.degToRad(desc.rotY ?? 0);
-  obj.scale.setScalar((desc.scale ?? 1) * (data.kitScale[kit] ?? 1));
-  scene.add(obj);
-  return { obj, clips: gltf.animations };
-}
-
-const props = await Promise.all(data.props.map(place));
-// world-space AABBs (rest pose): picking, and ground-plane colliders (see physics.js)
-for (const p of props) { p.obj.updateMatrixWorld(true); p.box = new THREE.Box3().setFromObject(p.obj); }
-const colliders = props.map((p) => makeCollider(p.obj.name, p.box, p.obj.position)).filter(Boolean);
-
-const p = await place(data.player);
-const player = new Player(p.obj, new Animator(p.obj, p.clips), colliders);
-const d = await place(data.dog);
-const dog = new Dog(d.obj, new Animator(d.obj, d.clips), data.dog.home ?? data.dog.pos,
-  data.dog.wanderRadius ?? 4, colliders);
-
-const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(Ball.RADIUS, 24, 16),
-  new THREE.MeshStandardMaterial({ color: '#e0261a', roughness: 0.5 }));
-ballMesh.castShadow = true;
-scene.add(ballMesh);
-const ball = new Ball(ballMesh);
-
-// observers: the player waves back when greeted, the dog chases a thrown ball
-dog.onGreet.push((dg) => player.wave(dg.pos));
-player.onThrow.push((pl) => dog.ballThrown(ball, pl.pos));
-
-// sound effects are observers too: they react to the same events
-const sound = new Sound(scene);
-sound.load().catch((e) => console.warn('sound off:', e));   // load in the background; the game starts silent
-// hard ground (roads, pavements, plazas) for footstep sounds: footprints of road and tile pieces
-const hardGround = props.filter((p) => p.obj.name.includes('road') || p.obj.name.includes('tile')).map((p) => p.box);
-const surface = (q) => (hardGround.some((b) => q.x >= b.min.x && q.x <= b.max.x && q.z >= b.min.z && q.z <= b.max.z) ? 'hard' : 'grass');
-const up = (q, h) => q.clone().add(new THREE.Vector3(0, h, 0));
-player.onStep.push((pl) => sound.play('step_' + surface(pl.pos), pl.pos.clone()));
-player.onThrow.push((pl) => sound.play('throw', up(pl.pos, 1.2)));
-ball.onHit.push((b, kind, v) => sound.play(kind === 'ground' ? 'bounce' : 'wall', b.pos.clone(), Math.min(1, v / 5)));
-dog.onBark.push((dg) => sound.play('bark', up(dg.pos, 0.5)));
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => sound.resume());
-
-// collider outlines for the B key
-const colliderView = new THREE.Group();
-colliderView.visible = false;
-for (const c of colliders) {
-  const box = c.type === 'box'
-    ? new THREE.Box3(new THREE.Vector3(c.lo[0], 0, c.lo[1]), new THREE.Vector3(c.hi[0], c.height, c.hi[1]))
-    : new THREE.Box3(new THREE.Vector3(c.c[0] - c.r, 0, c.c[1] - c.r), new THREE.Vector3(c.c[0] + c.r, c.height, c.c[1] + c.r));
-  colliderView.add(new THREE.Box3Helper(box, 0xff4433));
-}
-scene.add(colliderView);
-
-// ------------------------------------------------------------ picking and click-to-move
-let selected = null;        // picked object
-let walkTarget = null;      // click-to-move goal on the ground
-let stuck = 0;
-const marker = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.3, 24),
-  new THREE.MeshBasicMaterial({ color: 0x33ff66 }));
-marker.rotation.x = -Math.PI / 2;
-marker.visible = false;
-scene.add(marker);
-
-function setHighlight(obj, on) {
-  obj.traverse((o) => {
-    if (!o.isMesh) return;
-    if (on) {               // materials are shared between copies: give this one its own
-      o.userData.baseMaterial ??= o.material;
-      o.material = o.material.clone();
-      o.material.emissive = new THREE.Color(0.55, 0.42, 0.05);
-    } else if (o.userData.baseMaterial) {
-      o.material.dispose();
-      o.material = o.userData.baseMaterial;
-    }
-  });
-}
-function select(obj) {
-  if (selected) setHighlight(selected, false);
-  selected = obj;
-  if (selected) setHighlight(selected, true);
-  document.getElementById('selected').textContent = selected ? selected.name : '-';
-}
-
-const minimap = new Minimap(scene);
-
-// pick the nearest object under the mouse; if it is the ground, walk there
-function click(mx, my) {
-  if (minimap.contains(mx, my)) {             // a click on the minimap: walk there
-    walkTarget = minimap.toWorld(mx, my);
-    stuck = 0;
-    sound.play('move');
+window.addEventListener('keydown', (event) => {
+  if (document.activeElement !== canvas) return;
+  if (event.code === 'Tab' && !event.shiftKey && (isWalking() || mode === 'map')) {
+    event.preventDefault();
+    if (!event.repeat) setMode(mode === 'map' ? 'explore' : 'map');
     return;
   }
-  const ray = mouseRay(mx, my, innerWidth, innerHeight, camera);
-  let best = null, bestT = Infinity;
-  const pickable = [...props, { obj: d.obj, box: new THREE.Box3().setFromObject(d.obj) }];
-  for (const it of pickable) {
-    const t = rayAABB(ray, it.box);
-    if (t !== null && t < bestT) { best = it.obj; bestT = t; }
+  if (!isWalking()) return;
+  if (MOVE_KEYS.has(event.code)) {
+    event.preventDefault();
+    controller.keys.add(event.code);
+  } else if (FAST_KEYS.has(event.code)) {
+    controller.keys.add(event.code);
+  } else if (event.code === 'KeyR' && !event.repeat) {
+    captureFailed = false;
+    scan.toggle();
+    updateScanHud();
+  } else if (event.code === 'KeyM' && !event.repeat && sound && !audioUnavailable) {
+    sound.toggleMute();
+    audioStatus.textContent = sound.muted ? '음소거' : '';
   }
-  const tg = rayGround(ray);
-  if (tg !== null && tg < bestT) {
-    walkTarget = ray.at(tg, new THREE.Vector3()).setY(0);
-    stuck = 0;
-    select(null);
-    sound.play('move');
+});
+window.addEventListener('keyup', (event) => controller.keys.delete(event.code));
+document.addEventListener('mousemove', (event) => {
+  if (isWalking()) controller.look(event.movementX, event.movementY);
+});
+
+function pauseWalking() {
+  controller.stop();
+  scan.pause();
+  if (isLocked()) document.exitPointerLock();
+  updateScanHud();
+}
+window.addEventListener('blur', pauseWalking);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseWalking();
+});
+
+function captureFrame() {
+  try {
+    const result = scan.update(performance.now(), scene, camera, controller.root);
+    if (!result) return;
+    mapView.addFrame(result.frame, result.range);
+    preview.update(result.frame);
+    updateScanHud();
+  } catch (error) {
+    console.error('RGB-D capture failed:', error);
+    scan.pause();
+    captureFailed = true;
+    updateScanHud();
+  }
+}
+
+let previousTime;
+renderer.setAnimationLoop((time) => {
+  const dt = previousTime === undefined ? 0 : (time - previousTime) / 1000;
+  previousTime = time;
+  if (mode === 'map') {
+    mapView.render(renderer);
   } else {
-    select(best);
-    sound.play('select');
-  }
-}
-
-// ------------------------------------------------------------ follow camera
-const cam = { yaw: THREE.MathUtils.degToRad(data.camera?.yaw ?? 0), pitch: 0.35, dist: 9,
-              target: player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)) };
-if (params.get('cam')) {
-  const [y, pt, r] = params.get('cam').split(',').map(Number);
-  Object.assign(cam, { yaw: THREE.MathUtils.degToRad(y), pitch: pt, dist: r });
-}
-const camForward = () => new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
-function updateCamera(dt) {
-  const goal = player.pos.clone().add(new THREE.Vector3(0, 1.4, 0));
-  cam.target.lerp(goal, 1 - Math.exp(-10 * dt));
-  const cp = Math.cos(cam.pitch);
-  camera.position.set(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp)
-    .multiplyScalar(cam.dist).add(cam.target);
-  camera.lookAt(cam.target);
-  camera.updateMatrixWorld();
-  // keep the shadow camera centred on the player
-  sun.target.position.copy(player.pos);
-  sun.position.copy(player.pos).addScaledVector(sunDir, -60);
-}
-
-// ------------------------------------------------------------ input
-const keys = new Set();
-addEventListener('keydown', (e) => {
-  keys.add(e.code);
-  if (e.code === 'KeyB') colliderView.visible = !colliderView.visible;
-  if (e.code === 'KeyF' && !e.repeat) player.throw(ball, camForward());
-  if (e.code === 'KeyE' && !e.repeat) player.wave();
-  if (e.code === 'KeyM' && !e.repeat) sound.toggleMute();
-  if (e.code === 'F12') {
-    e.preventDefault();
-    const a = document.createElement('a');
-    a.href = renderer.domElement.toDataURL('image/png');
-    a.download = `shot_${Date.now()}.png`;
-    a.click();
+    const stepped = controller.update(dt);
+    sound?.setListener(camera.position, camera.quaternion);
+    if (stepped) sound?.play('step_hard', controller.root, FOOTSTEP_VOLUME);
+    if (isWalking() && !document.hidden && scan.state === 'scanning') captureFrame();
+    renderer.render(scene, camera);
   }
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
-let dragged = 0;
-renderer.domElement.addEventListener('pointerdown', () => { dragged = 0; });
-renderer.domElement.addEventListener('pointermove', (e) => {
-  if (!(e.buttons & 1)) return;
-  dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
-  if (dragged >= CLICK_PIXELS) {
-    cam.yaw -= e.movementX * 0.005;
-    cam.pitch = THREE.MathUtils.clamp(cam.pitch + e.movementY * 0.005, 0.05, 1.35);
-  }
-});
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (e.button === 0 && dragged < CLICK_PIXELS) click(e.clientX, e.clientY);
-});
-addEventListener('wheel', (e) => {
-  cam.dist = THREE.MathUtils.clamp(cam.dist * 0.9 ** (-Math.sign(e.deltaY)), 3, 30);
-});
 
-function moveInput() {
-  const fwd = camForward();
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const m = new THREE.Vector3()
-    .addScaledVector(fwd, (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0))
-    .addScaledVector(right, (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0));
-  if (m.lengthSq() > 0) walkTarget = null;              // keys override click-to-move
-  else if (walkTarget) {
-    m.subVectors(walkTarget, player.pos).setY(0);
-    if (m.length() < 0.2) { walkTarget = null; m.set(0, 0, 0); }
-  }
-  return m.lengthSq() > 0 ? m.normalize() : m;
-}
-
-// ------------------------------------------------------------ scripted demo (?demo=demo.json)
-// same format as python/main.py Demo: {"t": 0, "walk": [x, z]}, {"throw": [x, z]}, {"click": [x, y, z]} ...
-let demo = null, camGoal = null;
-if (params.get('demo')) demo = (await (await fetch(params.get('demo'))).json()).sort((a, b) => a.t - b.t);
-function demoStep(t, dt) {
-  while (demo.length && demo[0].t <= t) {
-    const e = demo.shift();
-    if (e.walk) { walkTarget = new THREE.Vector3(e.walk[0], 0, e.walk[1]); stuck = 0; }
-    if (e.throw) player.throw(ball, new THREE.Vector3(e.throw[0], 0, e.throw[1]));
-    if (e.click) {
-      const c = new THREE.Vector3(...e.click).project(camera);
-      click((c.x + 1) / 2 * innerWidth, (1 - c.y) / 2 * innerHeight);
-    }
-    if (e.mapclick) {                                   // click the minimap where that ground point is drawn
-      const r = minimap.rect(), [x, z] = e.mapclick;
-      click(r.left + (x - player.pos.x + RANGE) / (2 * RANGE) * SIZE, r.top + (z - player.pos.z + RANGE) / (2 * RANGE) * SIZE);
-    }
-    if (e.cam) {
-      camGoal = [THREE.MathUtils.degToRad(e.cam[0]), e.cam[1], e.cam[2]];
-      if (e.cut) [cam.yaw, cam.pitch, cam.dist] = camGoal;
-    }
-    if ('boxes' in e) colliderView.visible = e.boxes;
-    if (e.deselect) select(null);
-  }
-  if (camGoal) {                                        // ease the camera toward the goal
-    const k = 1 - Math.exp(-2.5 * dt);
-    let dy = (camGoal[0] - cam.yaw + Math.PI) % (2 * Math.PI);
-    if (dy < 0) dy += 2 * Math.PI;
-    cam.yaw += (dy - Math.PI) * k;
-    cam.pitch += (camGoal[1] - cam.pitch) * k;
-    cam.dist += (camGoal[2] - cam.dist) * k;
-  }
-}
-
-// ------------------------------------------------------------ loop
-let simT = 0;
-if (params.get('soundlog')) sound.log = [];
-function step(dt) {
-  simT += dt;
-  sound.time = simT;
-  if (demo) demoStep(simT, dt);
-  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const before = player.pos.clone();
-  player.update(dt, moveInput(), sprint);
-  if (walkTarget) {                                     // blocked by a wall for a while: give up
-    const moved = Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
-    stuck = moved < 0.3 * Player.WALK * dt ? stuck + dt : 0;
-    if (stuck > 0.6) walkTarget = null;
-  }
-  dog.update(dt, player.pos);
-  ball.update(dt, colliders);
-  marker.visible = walkTarget !== null;
-  if (walkTarget) marker.position.copy(walkTarget).setY(0.02);
-  updateCamera(dt);
-  // third-person games put the ears on the character and turn them with the camera
-  sound.setListener(up(player.pos, 1.4), camera.quaternion);
-  minimap.update({ player, dog, ball, walkTarget, mainCamera: camera, camYaw: cam.yaw });
-}
-
-function renderFrame() {
-  renderer.render(scene, camera);
-  minimap.render(renderer);                   // HUD, drawn last on top
-}
-
-const hudDog = document.getElementById('dogstate');
-const hudFps = document.getElementById('fps');
-const clock = new THREE.Clock();
-let frames = 0, fpsTime = 0;
-updateCamera(0);
-
-if (params.get('t')) {
-  // test mode: simulate a fixed number of 1/60 s steps, then keep showing that frame
-  const n = Math.round(Number(params.get('t')) * 60);
-  for (let i = 0; i < n; i++) step(1 / 60);
-  renderer.setAnimationLoop(renderFrame);
-  hudDog.textContent = dog.state;
-  if (sound.log) document.body.dataset.sounds = JSON.stringify(sound.log.map(([t, r]) => [Math.round(t * 100) / 100, r]));
-  document.title = 'READY';
-} else {
-  renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.05);
-    step(dt);
-    renderFrame();
-    hudDog.textContent = dog.state;
-    frames++; fpsTime += dt;
-    if (fpsTime > 0.5) { hudFps.textContent = `${Math.round(frames / fpsTime)} fps`; frames = 0; fpsTime = 0; }
-  });
-}
+startStatus.textContent = '';
+startButton.disabled = false;
+mapOpen.disabled = false;
