@@ -57,6 +57,7 @@ export async function applyRoomEnvironment(renderer, scene) {
     scene.environment = environment.texture;
     scene.environmentIntensity = 0.25;
     scene.environmentRotation.y = 0.55;
+    return environment;
   } finally {
     hdr.dispose();
     pmrem.dispose();

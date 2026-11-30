@@ -52,6 +52,12 @@ export class WalkingController {
     this.update(0);
   }
 
+  setWorld(colliders, spawn, ceiling) {
+    this.colliders = colliders;
+    this.maximumFeetHeight = ceiling - PLAYER_HEIGHT;
+    this.reset(spawn);
+  }
+
   jump() {
     if (this.grounded) {
       this.verticalSpeed = JUMP_SPEED;

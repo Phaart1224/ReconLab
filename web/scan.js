@@ -8,9 +8,10 @@ const MOVEMENT_THRESHOLD = 0.08;
 const ROTATION_THRESHOLD = 4 * Math.PI / 180;
 
 export class ScanSession {
-  constructor(sensor, map) {
+  constructor(sensor) {
     this.sensor = sensor;
-    this.map = map;
+    this.map = null;
+    this.stageId = null;
     this.unprojector = new DepthUnprojector(sensor.width, sensor.height);
     this.lastRoot = new Vector3();
     this.lastRotation = new Quaternion();
@@ -18,7 +19,20 @@ export class ScanSession {
     this.reset();
   }
 
+  attachStage(stageId, map) {
+    this.stageId = stageId;
+    this.map = map;
+    this.reset();
+  }
+
+  detachStage() {
+    this.stageId = null;
+    this.map = null;
+    this.reset();
+  }
+
   toggle() {
+    if (!this.map) return;
     if (this.state === 'scanning') this.pause();
     else {
       this.state = 'scanning';
@@ -31,7 +45,7 @@ export class ScanSession {
   }
 
   update(now, scene, camera, root) {
-    if (this.state !== 'scanning' || now < this.nextCaptureAt) return null;
+    if (!this.map || this.state !== 'scanning' || now < this.nextCaptureAt) return null;
     this.nextCaptureAt = now + INTERVAL_MS;
     if (this.frames > 0 && now - this.lastCaptureAt < STILL_INTERVAL_MS
         && root.distanceToSquared(this.lastRoot) < MOVEMENT_THRESHOLD ** 2
@@ -39,7 +53,7 @@ export class ScanSession {
 
     // Capture and fusion are synchronous. There is no pending queue or catch-up work.
     const frame = this.sensor.capture(scene, camera, {
-      id: this.frames + 1, generation: this.generation, timestamp: now,
+      id: this.frames + 1, stageId: this.stageId, generation: this.generation, timestamp: now,
     });
     const update = this.integrateFrame(frame);
     if (update) {
@@ -51,7 +65,9 @@ export class ScanSession {
   }
 
   integrateFrame(frame) {
-    if (frame.generation !== this.generation || this.state !== 'scanning') return null;
+    if (!this.map || frame.stageId !== this.stageId || frame.generation !== this.generation || this.state !== 'scanning') {
+      return null;
+    }
     const range = this.map.integrate(this.unprojector.unproject(frame));
     this.frames++;
     return { frame, range };
@@ -59,7 +75,7 @@ export class ScanSession {
 
   reset() {
     this.generation++;
-    this.map.reset();
+    this.map?.reset();
     this.state = 'idle';
     this.frames = 0;
     this.nextCaptureAt = 0;

@@ -304,7 +304,35 @@ function createRoom(detailed) {
   const furniture = addFurniture(scene, colliders, detailed);
   addDecor(scene, colliders);
   addLighting(scene, detailed);
-  return { scene, colliders, spawn, bounds, furniture, floorReady: floor.ready };
+
+  // Collect the room's resources before imported models attach their cached geometry and materials.
+  const geometryAndShadows = new Set();
+  const materials = new Set();
+  scene.traverse((object) => {
+    if (object.geometry && object.geometry !== BOX) geometryAndShadows.add(object.geometry);
+    if (object.shadow) geometryAndShadows.add(object.shadow);
+    if (object.material) materials.add(object.material);
+  });
+
+  const room = { scene, colliders, spawn, bounds, furniture, floorReady: floor.ready, warnings: [] };
+  room.dispose = () => {
+    const textures = new Set();
+    for (const material of materials) {
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) textures.add(value);
+      }
+      material.dispose();
+    }
+    for (const texture of textures) texture.dispose();
+    for (const resource of geometryAndShadows) resource.dispose();
+    materials.clear();
+    geometryAndShadows.clear();
+    room.environmentTarget?.dispose();
+    room.environmentTarget = null;
+    scene.environment = null;
+    scene.clear();
+  };
+  return room;
 }
 
 export function createTestScene() {
@@ -329,7 +357,9 @@ export async function createIndoorScene(renderer, onProgress) {
       room.colliders[backIndex] = chairCollider(chair.root, 0, -0.35, 0.24, 0.94, false);
       for (const x of [-0.35, 0.35]) room.colliders.push(chairCollider(chair.root, x, 0.02, 0.075, 0.55));
     })],
-    ['기본 실내 조명으로 표시합니다.', applyRoomEnvironment(renderer, room.scene)],
+    ['기본 실내 조명으로 표시합니다.', applyRoomEnvironment(renderer, room.scene).then((target) => {
+      room.environmentTarget = target;
+    })],
   ];
   let finished = 0;
   onProgress(0, tasks.length);
@@ -344,5 +374,6 @@ export async function createIndoorScene(renderer, onProgress) {
       onProgress(++finished, tasks.length);
     }
   }));
-  return { ...room, warnings: results.filter(Boolean) };
+  room.warnings = results.filter(Boolean);
+  return room;
 }

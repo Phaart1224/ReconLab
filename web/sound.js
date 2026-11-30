@@ -16,7 +16,6 @@ export class Sound {
     this.ears = new THREE.Object3D();
     this.listener = new THREE.AudioListener();
     this.ears.add(this.listener);
-    scene.add(this.ears);
     this.voices = [];
     for (let i = 0; i < VOICES; i++) {
       const v = new THREE.PositionalAudio(this.listener);
@@ -25,7 +24,6 @@ export class Sound {
       v.setRolloffFactor(ROLLOFF);
       v.setMaxDistance(MAX_DISTANCE);
       v.panner.panningModel = 'equalpower';
-      scene.add(v);
       this.voices.push(v);
     }
     this.next = 0;
@@ -34,6 +32,16 @@ export class Sound {
     this.muted = false;
     this.time = 0;           // simulation time, set by main.js
     this.log = null;         // an array here records every play() call (used by tests)
+    if (scene) this.setScene(scene);
+  }
+
+  setScene(scene) {
+    this.ears.removeFromParent();
+    for (const voice of this.voices) {
+      if (voice.isPlaying) voice.stop();
+      voice.removeFromParent();
+    }
+    scene?.add(this.ears, ...this.voices);
   }
 
   async load(selectedRoles) {

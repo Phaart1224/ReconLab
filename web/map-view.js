@@ -97,6 +97,15 @@ export class MapView {
     this.frustum.visible = false;
   }
 
+  dispose() {
+    this.controls.dispose();
+    this.scene.traverse((object) => {
+      object.geometry?.dispose();
+      object.material?.dispose();
+    });
+    this.scene.clear();
+  }
+
   render(renderer, camera = this.camera) {
     if (this.lastChanged >= this.firstChanged) {
       const offset = this.firstChanged * 3;

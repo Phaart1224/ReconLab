@@ -59,11 +59,11 @@ export class RgbdSensor {
     this.clearColor = new THREE.Color();
   }
 
-  capture(scene, camera, { id, generation, timestamp }) {
+  capture(scene, camera, { id, stageId, generation, timestamp }) {
     const { renderer, width, height } = this;
     camera.updateMatrixWorld(true);
     const frame = {
-      id, generation, timestamp, width, height,
+      id, stageId, generation, timestamp, width, height,
       rgba: new Uint8Array(width * height * 4),
       depthRGBA: new Uint8Array(width * height * 4),
       cameraWorld: new Float32Array(camera.matrixWorld.elements),

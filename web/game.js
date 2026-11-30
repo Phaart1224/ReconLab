@@ -4,6 +4,7 @@ export const SessionMode = {
   PLAY: 'play',
   PAUSE: 'pause',
   VIEWER: 'viewer',
+  ERROR: 'error',
 };
 
 export const WorldMode = {
@@ -23,6 +24,14 @@ export class GameSession {
   restart() {
     this.mode = SessionMode.MENU;
     this.worldMode = WorldMode.REALITY;
+  }
+
+  beginLoading() {
+    this.mode = SessionMode.LOADING;
+  }
+
+  failLoading() {
+    this.mode = SessionMode.ERROR;
   }
 
   beginPlay() {
