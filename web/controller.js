@@ -82,6 +82,7 @@ export class WalkingController {
     this.velocityChange.clampLength(0, (isMoving ? ACCEL : DECEL) * dt);
     this.velocity.add(this.velocityChange);
 
+    this.bumped = false;
     const groundDistance = this.move(dt);
     const stepLength = fast ? FAST_STEP_LENGTH : WALK_STEP_LENGTH;
     const nextStride = this.stride + groundDistance / stepLength;
@@ -163,6 +164,7 @@ export class WalkingController {
       const dx = this.root.x - previousX;
       const dz = this.root.z - previousZ;
       if (this.root.x !== targetX || this.root.z !== targetZ) {
+        if (Math.hypot(this.root.x - targetX, this.root.z - targetZ) > 0.001) this.bumped = true;
         // Follow the resolved displacement so the component along a wall can keep moving.
         this.velocity.set(dx / stepTime, 0, dz / stepTime);
       }

@@ -1,5 +1,5 @@
-import { MapView } from './map-view.js';
-import { VoxelMap } from './mapper.js?v=g3';
+import { MapView } from './map-view.js?v=g4';
+import { VoxelMap } from './mapper.js?v=g4';
 
 export class StageManager {
   constructor({ canvas, controller, scan, sound, levels, sequence = [] }) {
@@ -11,7 +11,7 @@ export class StageManager {
     this.sequence = sequence;
     this.completed = new Set();
     try {
-      const saved = JSON.parse(localStorage.getItem('reconlab.completed') || '[]');
+      const saved = JSON.parse(localStorage.getItem('reconlab.completed.g4') || '[]');
       for (const id of sequence) {
         if (!Array.isArray(saved) || !saved.includes(id)) break;
         this.completed.add(id);
@@ -51,7 +51,7 @@ export class StageManager {
   }
 
   initializeStage(id, room) {
-    const map = new VoxelMap();
+    const map = new VoxelMap(undefined, room.voxelSize);
     const mapView = new MapView(this.canvas, map);
     this.current = { id, room, map, mapView };
     this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y);
@@ -69,7 +69,7 @@ export class StageManager {
     if (debug || stage?.room.doorState !== 'open' || stage.id !== this.continueId) return;
     this.completed.add(stage.id);
     try {
-      localStorage.setItem('reconlab.completed', JSON.stringify([...this.completed]));
+      localStorage.setItem('reconlab.completed.g4', JSON.stringify([...this.completed]));
     } catch { /* In-memory progress still works. */ }
   }
 

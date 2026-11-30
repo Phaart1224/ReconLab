@@ -19,7 +19,7 @@
   <main id="viewport" aria-label="ReconLab 실내 보행">
     <div id="reticle" aria-hidden="true" hidden></div>
     <div id="walk-hud" hidden>
-      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인 · Q 시야 전환 · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
+      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인<span id="switch-view-hint"> · Q 시야 전환</span> · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
     </div>
     <div id="scan-hud" hidden>
       <strong id="objective"></strong>
@@ -41,6 +41,7 @@
     </aside>
     <div id="map-menu" hidden>
       <p id="map-empty">보행 모드에서 R 키로 스캔을 시작하세요.</p>
+      <button id="calibration-confirm" type="button" hidden disabled>양면 복원 확인</button>
       <button id="map-back" type="button">보행으로 돌아가기</button>
       <button id="map-reset" type="button" disabled>복원 초기화</button>
       <span>드래그 회전 · 휠 확대/축소</span>
@@ -89,7 +90,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js?v=g3').catch((error) => {
+    import('./main.js?v=g4').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));

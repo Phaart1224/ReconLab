@@ -22,9 +22,9 @@ export class GameSession {
     return this.mode === SessionMode.MENU || this.mode === SessionMode.PAUSE;
   }
 
-  restart() {
+  restart(digitalOnly = false) {
     this.mode = SessionMode.MENU;
-    this.worldMode = WorldMode.REALITY;
+    this.worldMode = digitalOnly ? WorldMode.DIGITAL : WorldMode.REALITY;
   }
 
   beginLoading() {

@@ -150,13 +150,13 @@ export class ScannerViewmodel {
     );
   }
 
-  updateScreen(now, { stageId, status, points, observed }) {
+  updateScreen(now, { stageId, status, points, clueCount, clueTotal }) {
     const stage = stageId.replaceAll('-', ' ').toUpperCase();
-    const changed = status !== this.screenStatus || stage !== this.screenStage || observed !== this.screenObserved;
+    const changed = status !== this.screenStatus || stage !== this.screenStage || clueCount !== this.screenClues;
     if (!this.led || (!changed && (points === this.screenPoints || now < this.nextRedraw))) return;
     this.screenStatus = status;
     this.screenStage = stage;
-    this.screenObserved = observed;
+    this.screenClues = clueCount;
     this.screenPoints = points;
     this.nextRedraw = now + SCREEN_INTERVAL;
     const [label, color] = SCREENS[status];
@@ -180,7 +180,7 @@ export class ScannerViewmodel {
     ctx.fillText(label, 63, 131, 420);
     ctx.fillStyle = '#99b5bd';
     ctx.font = '600 23px monospace';
-    ctx.fillText(observed === undefined ? 'POINTS' : `CLUE ${Number(observed)}/1   POINTS`, 22, 219);
+    ctx.fillText(clueTotal ? `${stageId === 'calibration' ? 'CALIBRATION' : 'CLUE'} ${clueCount}/${clueTotal}   POINTS` : 'POINTS', 22, 219);
     ctx.fillStyle = '#e2f1f2';
     ctx.font = '700 32px monospace';
     ctx.textAlign = 'right';

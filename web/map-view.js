@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA_VFOV, DISPLAY_HEIGHT, DISPLAY_WIDTH, VOXEL_SIZE } from './config.js';
+import { CAMERA_VFOV, DISPLAY_HEIGHT, DISPLAY_WIDTH } from './config.js';
 import { OrbitControls } from './vendor/three-r170/OrbitControls.js';
 
 const PATH_CAPACITY = 4096;
@@ -25,7 +25,7 @@ export class MapView {
 
     this.viewerHelpers = new THREE.Group();
     this.scene.add(this.viewerHelpers);
-    const grid = new THREE.GridHelper(12, 24, 0x536674, 0x293a48);
+    const grid = new THREE.GridHelper(16, 32, 0x536674, 0x293a48);
     grid.position.y = -0.04;
     this.viewerHelpers.add(grid);
 
@@ -38,7 +38,7 @@ export class MapView {
     this.pointGeometry.setAttribute('createdAt', this.createdAt);
     const pointMaterial = new THREE.PointsMaterial({
       vertexColors: true,
-      size: VOXEL_SIZE,
+      size: map.voxelSize,
       sizeAttenuation: true,
     });
     this.pointTime = { value: 0 };
@@ -95,9 +95,7 @@ export class MapView {
       this.lastChanged = Math.max(this.lastChanged, range.last);
     }
 
-    this.frustum.matrix.fromArray(frame.cameraWorld);
-    this.frustum.matrixWorldNeedsUpdate = true;
-    this.frustum.visible = true;
+    this.setMarker(frame.cameraWorld);
     this.position.setFromMatrixPosition(this.frustum.matrix);
     this.rotation.setFromRotationMatrix(this.frustum.matrix).normalize();
     if (this.pathCount < PATH_CAPACITY && (this.pathCount === 0
@@ -108,6 +106,13 @@ export class MapView {
       this.pathRotation.copy(this.rotation);
       this.path.needsUpdate = true;
     }
+  }
+
+  setMarker(matrix) {
+    this.frustum.matrix.fromArray(matrix);
+    this.frustum.matrixWorldNeedsUpdate = true;
+    this.frustum.visible = true;
+    this.viewerDirty = true;
   }
 
   reset() {

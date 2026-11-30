@@ -29,7 +29,7 @@ export class VoxelMap {
       let slot = this.slots.get(key);
       if (slot === undefined) {
         if (this.size === this.capacity) continue;
-        // The graybox number plate spans fewer than 1,024 voxels at the stage resolution.
+        // Reserve slots for observed puzzle surfaces even when the rest of the map fills up.
         if (isClue && this.size >= this.capacity - 1024 && !isClue(positions[i], positions[i+1], positions[i+2])) continue;
         slot = this.size;
         this.slots.set(key, slot);

@@ -3,16 +3,16 @@ import {
   CAMERA_NEAR, CAMERA_VFOV, DEVICE_PIXEL_RATIO, DISPLAY_CAMERA_FAR, DISPLAY_HEIGHT, DISPLAY_WIDTH,
   FOOTSTEP_VOLUME, SENSOR_CAMERA_FAR, SENSOR_HEIGHT, SENSOR_WIDTH,
 } from './config.js';
-import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js';
-import { GameSession, SessionMode, WorldMode } from './game.js?v=g3';
+import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js?v=g4';
+import { GameSession, SessionMode, WorldMode } from './game.js?v=g4';
 import { createIndoorScene, createTestScene } from './indoor.js';
-import { ScanSession } from './scan.js?v=g3';
-import { ScannerViewmodel } from './scanner-viewmodel.js?v=g3';
+import { ScanSession } from './scan.js?v=g4';
+import { ScannerViewmodel } from './scanner-viewmodel.js?v=g4';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g3';
 import { Sound } from './sound.js';
-import { createLab, labs } from './labs.js';
-import { StageManager } from './stage-manager.js?v=g3';
+import { createLab, labs } from './labs.js?v=g4';
+import { StageManager } from './stage-manager.js?v=g4';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -32,6 +32,8 @@ const scanLimit = document.getElementById('scan-limit');
 const mapMenu = document.getElementById('map-menu');
 const mapEmpty = document.getElementById('map-empty');
 const mapOpen = document.getElementById('map-open');
+const switchViewHint = document.querySelector('#switch-view-hint');
+const calibrationConfirm = document.querySelector('#calibration-confirm');
 const mapBack = document.getElementById('map-back');
 const mapReset = document.getElementById('map-reset');
 const previews = document.getElementById('sensor-preview');
@@ -72,6 +74,7 @@ const reply = document.querySelector('#reply');
 const objective = document.querySelector('#objective');
 const fade = document.querySelector('#fade');
 let hint = false;
+let nextBumpSoundAt = 0;
 let finished = false;
 const controller = new WalkingController(displayCamera, [], { x: 0, z: 0, yaw: 0 });
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -183,6 +186,10 @@ function updateInterface() {
   reticle.hidden = !playing;
   scanHud.hidden = !(viewing || playing);
   mapMenu.hidden = !viewing;
+  const room = stages.current?.room;
+  switchViewHint.hidden = !!room?.digitalOnly;
+  calibrationConfirm.hidden = !room?.calibration;
+  calibrationConfirm.disabled = !(viewing && room?.observed && room.doorState === 'locked');
   restartButton.hidden = !paused;
   description.textContent = paused
     ? '걷기를 일시정지했습니다.'
@@ -217,9 +224,14 @@ function suspendPlay() {
 
 function openViewer() {
   if (!session.canStart && !isPlaying()) return;
-  stages.current.mapView.viewerDirty = true;
+  const stage = stages.current;
+  stage.mapView.viewerDirty = true;
   session.openViewer();
   suspendPlay();
+  if (stage.room.digitalOnly) {
+    displayCamera.updateMatrixWorld(true);
+    stage.mapView.setMarker(displayCamera.matrixWorld.elements);
+  }
   updateInterface();
   canvas.focus({ preventScroll: true });
 }
@@ -234,6 +246,7 @@ function closeViewer() {
 function resetMap() {
   scan.reset();
   scanner.reset();
+  stages.current?.room.resetObservations?.();
   stages.current?.mapView.reset();
   preview.reset();
   captureFailed = false;
@@ -323,9 +336,14 @@ canvas.addEventListener('click', () => {
 });
 mapOpen.addEventListener('click', openViewer);
 mapBack.addEventListener('click', closeViewer);
+calibrationConfirm.addEventListener('click', () => {
+  if (!isViewing() || !stages.current.room.confirmCalibration()) return;
+  sound?.play('move', null, 0.28);
+  closeViewer();
+});
 mapReset.addEventListener('click', () => {
   resetMap();
-  updateScanHud();
+  updateInterface();
   canvas.focus({ preventScroll: true });
 });
 restartButton.addEventListener('click', () => {
@@ -357,15 +375,19 @@ window.addEventListener('keydown', (event) => {
   }
   if (!isPlaying()) return;
   const lab = stages.current?.room;
-  if (event.code === 'KeyE' && !event.repeat && lab?.targetsTerminal?.(displayCamera)
-      && (session.worldMode === WorldMode.REALITY || lab.observed)) {
-    session.mode = SessionMode.TERMINAL;
-    suspendPlay();
-    entry.value = '';
-    reply.textContent = '';
-    terminal.showModal();
-    updateInterface();
-    entry.focus();
+  if (event.code === 'KeyE' && !event.repeat && lab?.target) {
+    const target = lab.target(displayCamera, session.worldMode === WorldMode.DIGITAL);
+    if (target === 'keypad') {
+      session.mode = SessionMode.TERMINAL;
+      suspendPlay();
+      entry.value = '';
+      reply.textContent = '';
+      terminal.showModal();
+      updateInterface();
+      entry.focus();
+    } else if (target !== null && lab.activateSwitch(target)) {
+      sound?.play('move', null, 0.33);
+    }
   } else if (event.code === 'KeyH' && !event.repeat) {
     hint = !hint;
   } else if (MOVE_KEYS.has(event.code)) {
@@ -380,7 +402,7 @@ window.addEventListener('keydown', (event) => {
     toggleScan();
   } else if (event.code === 'KeyF' && !event.repeat) {
     toggleInspect();
-  } else if (event.code === 'KeyQ' && !event.repeat) {
+  } else if (event.code === 'KeyQ' && !event.repeat && !lab?.digitalOnly) {
     session.toggleWorld();
     updateInterface();
   }
@@ -399,6 +421,8 @@ document.addEventListener('visibilitychange', () => {
 async function loadRoom(restart = false, id = fixture ?? stages.continueId, next = false) {
   finished = false;
   hint = false;
+  nextBumpSoundAt = 0;
+  objective.textContent = '';
   session.beginLoading();
   suspendPlay();
   captureFailed = false;
@@ -425,9 +449,10 @@ async function loadRoom(restart = false, id = fixture ?? stages.continueId, next
     // Allocate the point buffers and compile the viewer shaders during stage loading.
     stage.mapView.render(renderer);
     renderer.shadowMap.needsUpdate = true;
-    renderer.render(stage.room.scene, displayCamera);
+    if (stage.room.digitalOnly) stage.mapView.render(renderer, displayCamera);
+    else renderer.render(stage.room.scene, displayCamera);
     startStatus.textContent = '';
-    session.restart();
+    session.restart(stage.room.digitalOnly);
   } catch (error) {
     console.error('Stage loading failed:', error);
     startStatus.textContent = `공간을 불러오지 못했습니다. ${error.message || error}`;
@@ -441,8 +466,10 @@ function captureFrame(stage) {
     // Both cameras use the controller's pose; the sensor retains its own projection and depth range.
     sensorCamera.position.copy(displayCamera.position);
     sensorCamera.quaternion.copy(displayCamera.quaternion);
+    const priorClues = stage.room.clueCount;
     const result = scan.update(performance.now(), stage.room.scene, sensorCamera, controller.root);
     if (!result) return;
+    if (stage.room.clueCount > priorClues) sound?.play('move', null, 0.29);
     stage.mapView.addFrame(result.frame, result.range);
     preview.update(result.frame);
     updateScanHud();
@@ -488,10 +515,13 @@ renderer.setAnimationLoop((time) => {
     if (stage.room.title) {
       const room = stage.room;
       if (room.advance(dt, controller.root)) { void exitLab(stage); return; }
-      const target = (session.worldMode === WorldMode.REALITY || room.observed) && room.targetsTerminal(displayCamera);
-      const action = room.doorState !== 'locked' ? '열린 출구로 이동하세요.' : target ? 'E · 단말기 사용'
-        : hint ? '출구 왼쪽의 번호판을 스캔하고 오른쪽 단말기에 번호를 입력하세요.'
-        : room.observed ? '번호판 등록 완료 · 단말기로 이동' : '번호판을 스캔하세요 · H 도움말';
+      const target = room.target(displayCamera, session.worldMode === WorldMode.DIGITAL);
+      const action = target === 'keypad' ? 'E · 단말기 사용'
+        : target !== null ? 'E · 전원 스위치 켜기' : room.instruction(hint);
+      if (room.digitalOnly && controller.bumped && time >= nextBumpSoundAt) {
+        nextBumpSoundAt = time + 650;
+        sound?.play('move', null, 0.11);
+      }
       const text = room.title + ' · ' + action;
       if (objective.textContent !== text) objective.textContent = text;
     }
@@ -506,10 +536,10 @@ renderer.setAnimationLoop((time) => {
     }
     if (scan.state === 'scanning') captureFrame(stage);
   }
-  if (session.worldMode === WorldMode.DIGITAL) stage.mapView.render(renderer, displayCamera, time, reducedMotion);
+  if (stage.room.digitalOnly || session.worldMode === WorldMode.DIGITAL) stage.mapView.render(renderer, displayCamera, time, reducedMotion);
   else renderer.render(stage.room.scene, displayCamera);
   if (playing) {
-    scanner.updateScreen(time, { stageId: stage.id, observed: stage.room.observed, status: scanner.status(scan.state, captureFailed), points: stage.map.size });
+    scanner.updateScreen(time, { stageId: stage.id, clueCount: stage.room.clueCount, clueTotal: stage.room.clueTotal, status: scanner.status(scan.state, captureFailed), points: stage.map.size });
     scanner.render(renderer);
   }
 });

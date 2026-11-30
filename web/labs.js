@@ -1,14 +1,17 @@
 import * as THREE from 'three';
+import { VOXEL_SIZE } from './config.js';
+import { calibrationPuzzle, darkPuzzle } from './lab-puzzles.js';
 
 export const labs = [
-  { id: 'calibration', title: 'Calibration Room', width: 7, depth: 7, accent: 0x438e85, code: '31' },
-  { id: 'dark', title: 'Dark Chamber', width: 10, depth: 10, accent: 0xbc8740, code: '42' },
+  { id: 'calibration', title: 'Calibration Room', width: 15, depth: 15, accent: 0x438e85 },
+  { id: 'dark', title: 'Dark Chamber', width: 10, depth: 10, accent: 0xbc8740 },
   { id: 'occlusion', title: 'Occlusion Lab', width: 10, depth: 10, accent: 0xad684e, code: '53' },
   { id: 'perspective', title: 'Perspective Lab', width: 12, depth: 10, accent: 0x527ea9, code: '64' },
   { id: 'memory', title: 'Memory Archive', width: 8, depth: 8, accent: 0x88739d, code: '75' },
 ];
 
 export function createLab({ id, title, width, depth, accent, code }) {
+  const voxelSize = id === 'calibration' ? 0.04 : VOXEL_SIZE;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x202c34);
   const colliders = [];
@@ -43,6 +46,34 @@ export function createLab({ id, title, width, depth, accent, code }) {
     scene.add(mesh);
     return mesh;
   }
+  function relief(shape, x, y, z, turn, size, color) {
+    if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+    const outline = new THREE.Shape();
+    if (shape === 'circle') {
+      outline.absarc(0, 0, size, 0, Math.PI * 2, false);
+    } else if (shape === 'triangle') {
+      outline.moveTo(0, size);
+      outline.lineTo(-size * Math.sqrt(3) / 2, -size / 2);
+      outline.lineTo(size * Math.sqrt(3) / 2, -size / 2);
+      outline.closePath();
+    } else {
+      // The switch glyphs are raised bars that can be identified from the reconstructed geometry.
+      const bars = { one: 1, two: 2, three: 3 }[shape];
+      for (let i = 0; i < bars; i++) {
+        const left = (i - (bars - 1) / 2) * size * 0.56 - size * 0.15;
+        outline.moveTo(left, -size);
+        outline.lineTo(left + size * 0.30, -size);
+        outline.lineTo(left + size * 0.30, size);
+        outline.lineTo(left, size);
+        outline.closePath();
+      }
+    }
+    const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: 0.028, bevelEnabled: false }), materials.get(color));
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = turn;
+    scene.add(mesh);
+    return mesh;
+  }
   const front = -depth/2;
   const side = (width-1.5)/2;
   box(0,-0.08,-0.45,width,0.16,depth+0.9,0x646f74);
@@ -59,17 +90,20 @@ export function createLab({ id, title, width, depth, accent, code }) {
   const door = box(0,1.2,front,1.5,2.4,0.12,accent,true);
   const doorCollider = colliders.at(-1);
   label(title,0,2.8,front+0.115,2.5,0.42);
-  const terminal = box(1.48,1.48,front+0.21,0.58,0.70,0.21,0x31474d,true);
-  const screen = label('KEYPAD',1.48,1.55,front+0.325,0.53,0.20);
-  const plaque = label(code,-1.55,1.55,front+0.16,0.65,0.32);
+  if (id === 'dark') {
+    for (const x of [-0.86, 0.86]) box(x, 1.55, front + 0.239, 0.065, 1.16, 0.025, 0xf4be63);
+  }
+  const keypad = code ? box(1.48, 1.48, front + 0.21, 0.58, 0.70, 0.21, 0x31474d, true) : null;
+  const screen = code ? label('KEYPAD', 1.48, 1.55, front + 0.325, 0.53, 0.20) : null;
+  const plaque = code ? label(code, -1.55, 1.55, front + 0.16, 0.65, 0.32) : null;
+  const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label)
+    : id === 'dark' ? darkPuzzle(box, relief) : null;
   const fixtures = {
-    calibration: [[-2.4,-0.6,0.8,0.9,1.2]],
-    dark: [[-3,-1,1,1.6,1],[3,1,1,1,1]],
     occlusion: [[-2,0,0.24,2.2,3],[2,-1,1.5,1.1,1]],
     perspective: [[-3,-1,0.45,2.2,0.45],[2,1,0.5,1.6,0.5],[3,-2,0.6,2.3,0.6]],
     memory: [[-2.7,-0.4,0.65,1.7,2.4],[2.7,-0.4,0.65,1.7,2.4]],
   };
-  for (const [x,z,w,h,d] of fixtures[id]) box(x,h/2,z,w,h,d,accent,true);
+  for (const [x,z,w,h,d] of fixtures[id] ?? []) box(x,h/2,z,w,h,d,accent,true);
   scene.add(new THREE.HemisphereLight(0xedf8ff,0x989184,1.8));
   const lamp = new THREE.PointLight(0xfff0da,70);
   lamp.position.set(0,2.95,0);
@@ -79,19 +113,52 @@ export function createLab({ id, title, width, depth, accent, code }) {
   const ray = new THREE.Raycaster();
   ray.far = 2.2;
   const forward = new THREE.Vector3();
-  const evidence = new Set();
+  const clues = puzzle?.clues ?? [{
+    id: 'plate', count: 16, voxels: new Set(),
+    contains: (x, y, z) => Math.abs(z - plaque.position.z) < 0.002
+      && Math.abs(x + 1.55) < 0.325 && Math.abs(y - 1.55) < 0.16,
+  }];
+  const observed = new Set();
+  const isClue = (x, y, z) => clues.some(clue => clue.contains(x, y, z));
   return {
-    scene, colliders, title, epoch: id === 'memory' ? 'A' : null, warnings:[], spawn:{x:0,z:depth/2-1,yaw:0},
+    scene, colliders, title, epoch: id === 'memory' ? 'A' : null, warnings:[], spawn:{x:0,z:id === 'calibration' ? 2.5 : depth/2-1,yaw:0},
     bounds:new THREE.Box3(new THREE.Vector3(-width/2,0,front),new THREE.Vector3(width/2,3.2,depth/2)),
     doorState:'locked', elapsed:0, failures:0,
-    get observed() { return evidence.size >= 16; },
+    voxelSize,
+    digitalOnly: !!puzzle?.digitalOnly,
+    calibration: id === 'calibration',
+    get observed() { return observed.size === clues.length; },
+    get clueCount() { return observed.size; },
+    clueTotal: clues.length,
+    instruction(hint) {
+      if (this.doorState !== 'locked') return '시작 지점 반대편의 열린 출구로 이동하세요.';
+      if (puzzle) return puzzle.instruction([...observed], hint);
+      if (hint) return '출구 왼쪽 번호판을 스캔하고 오른쪽 단말기에 번호를 입력하세요.';
+      return this.observed ? '번호판 등록 완료 · 단말기로 이동' : '번호판을 스캔하세요 · H 도움말';
+    },
+    confirmCalibration() {
+      if (!this.calibration || !this.observed || this.doorState !== 'locked') return false;
+      this.doorState = 'unlocked';
+      return true;
+    },
+    resetObservations() {
+      if (this.doorState !== 'locked') return;
+      observed.clear();
+      for (const clue of clues) clue.voxels.clear();
+      puzzle?.reset?.();
+    },
     filterSamples(samples) {
       const {positions,colors,count} = samples;
       let kept=0;
       for (let i=0;i<count;i++) {
         const offset=i*3, x=positions[offset], y=positions[offset+1], z=positions[offset+2];
         if (Math.abs(z-front)<0.065 && y>=-0.001 && y<=2.401 && Math.abs(x-door.position.x)<0.755) continue;
-        if (!this.observed && this.isClue(x,y,z)) evidence.add(Math.floor((x+2)*40)*100+Math.floor(y*40));
+        for (const clue of clues) {
+          if (observed.has(clue.id) || !clue.contains(x, y, z)) continue;
+          const key = [x, y, z].map(value => Math.floor(value / voxelSize)).join(',');
+          clue.voxels.add(key);
+          if (clue.voxels.size >= clue.count) observed.add(clue.id);
+        }
         if (kept!==i) for (let a=0;a<3;a++) {
           positions[kept*3+a]=positions[offset+a];
           colors[kept*3+a]=colors[offset+a];
@@ -100,17 +167,24 @@ export function createLab({ id, title, width, depth, accent, code }) {
       }
       samples.count=kept;
     },
-    isClue(x,y,z) {
-      return Math.abs(z-plaque.position.z)<0.002 && Math.abs(x+1.55)<0.325 && Math.abs(y-1.55)<0.16;
+    isClue,
+    target(camera, digital) {
+      if (this.doorState !== 'locked' || this.calibration || (digital && !this.digitalOnly && !this.observed)) return null;
+      ray.set(camera.position, camera.getWorldDirection(forward));
+      const hit = ray.intersectObjects(scene.children, false)[0]?.object;
+      if (!hit) return null;
+      if (hit === keypad || hit === screen) return 'keypad';
+      const switchId = hit.userData.switchId;
+      return observed.has(switchId) && !puzzle?.switched?.has(switchId) ? switchId : null;
     },
-    targetsTerminal(camera) {
-      if (this.doorState!=='locked') return false;
-      ray.set(camera.position,camera.getWorldDirection(forward));
-      const hit=ray.intersectObjects(scene.children,false)[0]?.object;
-      return hit===terminal || hit===screen;
+    activateSwitch(switchId) {
+      if (!this.digitalOnly || this.doorState !== 'locked' || !observed.has(switchId) || !puzzle.activate(switchId)) return false;
+      if (puzzle.switched.size === clues.length) this.doorState = 'unlocked';
+      return true;
     },
     submit(value) {
       if (this.doorState!=='locked') return '';
+      if (!keypad) return '이 방에서는 번호를 입력하지 않습니다.';
       if (!this.observed) return '먼저 번호판을 스캔하세요.';
       if (value!==code) { this.failures++; return '번호가 다릅니다.'; }
       this.doorState='unlocked';
@@ -130,8 +204,12 @@ export function createLab({ id, title, width, depth, accent, code }) {
     },
     dispose() {
       geometry.dispose();
-      for (const obj of scene.children) if (obj.isMesh && obj.geometry!==geometry) { obj.geometry.dispose(); obj.material.dispose(); }
-      for (const mat of materials.values()) mat.dispose();
+      for (const obj of scene.children) if (obj.isMesh && obj.geometry!==geometry) { obj.geometry.dispose(); if (obj.material.map) obj.material.dispose(); }
+      const shared = new Set(materials.values());
+      for (const obj of scene.children) {
+        if (obj.isMesh && obj.geometry === geometry && !shared.has(obj.material)) obj.material.dispose();
+      }
+      for (const mat of shared) mat.dispose();
       for (const tex of textures) tex.dispose();
       scene.clear();
     },
