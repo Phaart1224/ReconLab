@@ -6,11 +6,12 @@ import {
 import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js';
 import { GameSession, SessionMode, WorldMode } from './game.js';
 import { createIndoorScene, createTestScene } from './indoor.js';
-import { StageManager } from './stage-manager.js';
 import { ScanSession } from './scan.js';
+import { ScannerViewmodel } from './scanner-viewmodel.js';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js';
 import { Sound } from './sound.js';
+import { StageManager } from './stage-manager.js?v=voxel-births';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -21,6 +22,7 @@ const startStatus = document.getElementById('start-status');
 const sceneWarning = document.getElementById('scene-warning');
 const audioStatus = document.getElementById('audio-status');
 const headBob = document.getElementById('head-bob');
+const reticle = document.getElementById('reticle');
 const scanHud = document.getElementById('scan-hud');
 const worldModeLabel = document.getElementById('world-mode');
 const scanState = document.getElementById('scan-state');
@@ -61,8 +63,10 @@ const sensorCamera = new THREE.PerspectiveCamera(
 const testScene = new URLSearchParams(location.search).get('testScene') === '1';
 const initialStageId = testScene ? 'living-room-test' : 'living-room';
 const controller = new WalkingController(displayCamera, [], { x: 0, z: 0, yaw: 0 });
-controller.bobEnabled = headBob.checked;
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+
 const scan = new ScanSession(new RgbdSensor(renderer));
+const scanner = new ScannerViewmodel();
 const preview = new SensorPreview(document.getElementById('rgb-preview'), document.getElementById('depth-preview'));
 const scanLabels = { idle: '스캔 대기', scanning: '스캔 중', paused: '스캔 일시정지' };
 const formatCount = new Intl.NumberFormat('ko-KR');
@@ -78,7 +82,10 @@ function audioFailed(error) {
 }
 try {
   sound = new Sound();
-  sound.load(['step_hard']).catch(audioFailed);
+  sound.load(['step_hard', 'move']).catch((error) => {
+    if (sound.buffers.step_hard) console.warn('Scanner audio unavailable:', error);
+    else audioFailed(error);
+  });
 } catch (error) {
   audioFailed(error);
 }
@@ -106,11 +113,13 @@ function updateScanHud() {
   const map = stages.current?.map;
   const points = map?.size ?? 0;
   let label = captureFailed ? '스캔 오류' : scanLabels[scan.state];
-  if (isPlaying() && scan.state === 'paused') label += captureFailed ? ' · R 재시도' : ' · R 재개';
+  if (scanner.inspecting) label = scan.state === 'paused' ? '장비 확인 · 스캔 일시정지' : '장비 확인';
+  else if (scanner.status(scan.state, captureFailed) === 'raising') label = '스캔 준비 중';
+  else if (isPlaying() && scan.state === 'paused' && !scanner.scanRequested) label += captureFailed ? ' · R 재시도' : ' · R 재개';
   if (scanState.textContent !== label) scanState.textContent = label;
   scanCount.textContent = `프레임 ${formatCount.format(scan.frames)} · 점 ${formatCount.format(points)}`;
   scanLimit.hidden = !map || points < map.capacity;
-  previews.hidden = scan.frames === 0 || !(isPlaying() || isViewing());
+  previews.hidden = scan.frames === 0 || !isViewing();
   mapEmpty.hidden = points > 0;
   mapReset.disabled = scan.frames === 0;
 }
@@ -123,6 +132,7 @@ function updateInterface() {
   const loading = session.mode === SessionMode.LOADING;
   menu.hidden = playing || viewing;
   hud.hidden = !playing;
+  reticle.hidden = !playing;
   scanHud.hidden = !(viewing || playing);
   mapMenu.hidden = !viewing;
   restartButton.hidden = !paused;
@@ -142,11 +152,14 @@ function suspendPlay() {
   controller.stop();
   controller.update(0);
   scan.pause();
+  scanner.reset();
+  reticle.classList.remove('scanning');
   if (isLocked()) document.exitPointerLock();
 }
 
 function openViewer() {
   if (!session.canStart && !isPlaying()) return;
+  stages.current.mapView.viewerDirty = true;
   session.openViewer();
   suspendPlay();
   updateInterface();
@@ -162,6 +175,7 @@ function closeViewer() {
 
 function resetMap() {
   scan.reset();
+  scanner.reset();
   stages.current?.mapView.reset();
   preview.reset();
   captureFailed = false;
@@ -170,7 +184,19 @@ function resetMap() {
 function toggleScan() {
   if (!isPlaying()) return;
   captureFailed = false;
-  scan.toggle();
+  scanner.scanRequested = !scanner.scanRequested;
+  if (!scanner.scanRequested) pauseCapture();
+  updateScanHud();
+}
+
+function pauseCapture() {
+  scan.pause();
+  reticle.classList.remove('scanning');
+}
+
+function toggleInspect() {
+  scanner.inspecting = !scanner.inspecting;
+  if (scanner.inspecting) pauseCapture();
   updateScanHud();
 }
 
@@ -229,7 +255,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 startButton.addEventListener('click', () => {
-  if (session.mode === SessionMode.ERROR) loadRoom();
+  if (session.mode === SessionMode.ERROR) location.reload();
   else startWalking();
 });
 canvas.addEventListener('click', () => {
@@ -253,10 +279,6 @@ restartDialog.addEventListener('close', async () => {
   await loadRoom(true);
   startButton.focus({ preventScroll: true });
 });
-headBob.addEventListener('change', () => {
-  controller.bobEnabled = headBob.checked;
-});
-
 window.addEventListener('keydown', (event) => {
   if (restartDialog.open) return;
   if (isViewing() && event.code === 'Escape') {
@@ -285,6 +307,8 @@ window.addEventListener('keydown', (event) => {
     if (!event.repeat) controller.jump();
   } else if (event.code === 'KeyR' && !event.repeat) {
     toggleScan();
+  } else if (event.code === 'KeyF' && !event.repeat) {
+    toggleInspect();
   } else if (event.code === 'KeyQ' && !event.repeat) {
     session.toggleWorld();
     updateInterface();
@@ -292,7 +316,9 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('keyup', (event) => controller.keys.delete(event.code));
 document.addEventListener('mousemove', (event) => {
-  if (isPlaying()) controller.look(event.movementX, event.movementY);
+  if (!isPlaying()) return;
+  controller.look(event.movementX, event.movementY);
+  scanner.look(event.movementX, event.movementY);
 });
 window.addEventListener('blur', pauseWalking);
 document.addEventListener('visibilitychange', () => {
@@ -313,12 +339,20 @@ async function loadRoom(restart = false) {
     const progress = (done, total) => {
       startStatus.textContent = `거실 재질과 가구를 불러오는 중… (${done}/${total})`;
     };
-    const stage = restart
-      ? await stages.restartStage(progress)
-      : await stages.loadStage(initialStageId, progress);
+    const equipment = scanner.load().then(() => '', (error) => {
+      console.error('Scanner loading failed:', error);
+      return 'RS-01 장비 모델을 불러오지 못했습니다. R 키로 스캔할 수 있습니다.';
+    });
+    const [stage, equipmentWarning] = await Promise.all([
+      restart ? stages.restartStage(progress) : stages.loadStage(initialStageId, progress),
+      equipment,
+    ]);
     if (!stage) return;
-    sceneWarning.textContent = stage.room.warnings.join(' ');
+    sceneWarning.textContent = [...stage.room.warnings, equipmentWarning].filter(Boolean).join(' ');
+    // Allocate the point buffers and compile the viewer shaders during stage loading.
+    stage.mapView.render(renderer);
     renderer.shadowMap.needsUpdate = true;
+    renderer.render(stage.room.scene, displayCamera);
     startStatus.textContent = '';
     session.restart();
   } catch (error) {
@@ -341,7 +375,8 @@ function captureFrame(stage) {
     updateScanHud();
   } catch (error) {
     console.error('RGB-D capture failed:', error);
-    scan.pause();
+    scanner.scanRequested = false;
+    pauseCapture();
     captureFailed = true;
     updateScanHud();
   }
@@ -353,18 +388,32 @@ renderer.setAnimationLoop((time) => {
   previousTime = time;
   const stage = stages.current;
   if (!stage) return;
+  const reducedMotion = motionPreference.matches || !headBob.checked;
   if (isViewing()) {
-    stage.mapView.render(renderer);
+    stage.mapView.render(renderer, undefined, time, reducedMotion);
     return;
   }
-  if (isPlaying()) {
+  const playing = isPlaying();
+  if (playing) {
+    controller.bobEnabled = !reducedMotion;
     const stepped = controller.update(dt);
     sound?.setListener(displayCamera.position, displayCamera.quaternion);
     if (stepped) sound?.play('step_hard', controller.root, FOOTSTEP_VOLUME);
+    scanner.update(dt, controller, reducedMotion);
+    if (scanner.captureRequested && scan.state !== 'scanning') {
+      scan.start();
+      sound?.play('move', null, 0.25);
+      reticle.classList.add('scanning');
+      updateScanHud();
+    }
     if (scan.state === 'scanning') captureFrame(stage);
   }
-  if (session.worldMode === WorldMode.DIGITAL) stage.mapView.render(renderer, displayCamera);
+  if (session.worldMode === WorldMode.DIGITAL) stage.mapView.render(renderer, displayCamera, time, reducedMotion);
   else renderer.render(stage.room.scene, displayCamera);
+  if (playing) {
+    scanner.updateScreen(time, { stageId: stage.id, status: scanner.status(scan.state, captureFailed), points: stage.map.size });
+    scanner.render(renderer);
+  }
 });
 
 await loadRoom();

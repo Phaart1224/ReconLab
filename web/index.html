@@ -17,8 +17,9 @@
 </head>
 <body>
   <main id="viewport" aria-label="ReconLab 실내 보행">
+    <div id="reticle" aria-hidden="true" hidden></div>
     <div id="walk-hud" hidden>
-      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · Q 시야 전환 · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
+      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인 · Q 시야 전환 · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
     </div>
     <div id="scan-hud" hidden>
       <output id="world-mode" aria-live="polite">Reality</output>
@@ -48,7 +49,7 @@
         <h1 id="walk-title">ReconLab: Beyond the Visible</h1>
         <p id="walk-description">거실에서 스캔하고 실제로 복원된 표면을 확인하세요.</p>
         <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기 · Space 점프</p>
-        <label class="setting"><input id="head-bob" type="checkbox" checked> 걸을 때 시점 흔들림</label>
+        <label class="setting"><input id="head-bob" type="checkbox" checked> 보행 및 장비 흔들림 효과</label>
         <div class="walk-actions">
           <button id="walk-start" type="button" disabled>걷기 시작</button>
           <button id="map-open" type="button" disabled>점군 보기</button>

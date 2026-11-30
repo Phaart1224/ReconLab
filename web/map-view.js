@@ -21,6 +21,7 @@ export class MapView {
     this.controls.update();
     this.controls.saveState();
     this.controls.enabled = false;
+    this.controls.addEventListener('change', () => { this.viewerDirty = true; });
 
     this.viewerHelpers = new THREE.Group();
     this.scene.add(this.viewerHelpers);
@@ -31,13 +32,33 @@ export class MapView {
     this.pointGeometry = new THREE.BufferGeometry();
     this.positions = new THREE.BufferAttribute(map.positions, 3).setUsage(THREE.DynamicDrawUsage);
     this.colors = new THREE.BufferAttribute(map.colors, 3).setUsage(THREE.DynamicDrawUsage);
+    this.createdAt = new THREE.BufferAttribute(map.createdAt, 1).setUsage(THREE.DynamicDrawUsage);
     this.pointGeometry.setAttribute('position', this.positions);
     this.pointGeometry.setAttribute('color', this.colors);
-    const points = new THREE.Points(this.pointGeometry, new THREE.PointsMaterial({
+    this.pointGeometry.setAttribute('createdAt', this.createdAt);
+    const pointMaterial = new THREE.PointsMaterial({
       vertexColors: true,
       size: VOXEL_SIZE,
       sizeAttenuation: true,
-    }));
+    });
+    this.pointTime = { value: 0 };
+    this.highlightStrength = { value: 1 };
+    pointMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.pointTime = this.pointTime;
+      shader.uniforms.highlightStrength = this.highlightStrength;
+      shader.vertexShader = `
+        uniform float pointTime;
+        uniform float highlightStrength;
+        attribute float createdAt;
+        ${shader.vertexShader.replace('#include <color_vertex>', `
+          #include <color_vertex>
+          float age = max(0.0, pointTime - createdAt);
+          float flash = exp(-age / 0.34) * highlightStrength;
+          vColor.rgb = mix(vColor.rgb, vec3(0.025, 0.72, 0.88), flash);
+        `)}
+      `;
+    };
+    const points = new THREE.Points(this.pointGeometry, pointMaterial);
     points.frustumCulled = false;
     this.scene.add(points);
 
@@ -68,6 +89,7 @@ export class MapView {
   }
 
   addFrame(frame, range) {
+    this.viewerDirty = true;
     if (range) {
       this.firstChanged = Math.min(this.firstChanged, range.first);
       this.lastChanged = Math.max(this.lastChanged, range.last);
@@ -91,6 +113,9 @@ export class MapView {
   reset() {
     this.firstChanged = Infinity;
     this.lastChanged = -1;
+    this.birthsUploaded = 0;
+    this.viewerDirty = true;
+    this.highlightUntil = -Infinity;
     this.pathCount = 0;
     this.pointGeometry.setDrawRange(0, 0);
     this.pathGeometry.setDrawRange(0, 0);
@@ -106,7 +131,11 @@ export class MapView {
     this.scene.clear();
   }
 
-  render(renderer, camera = this.camera) {
+  render(renderer, camera = this.camera, time = performance.now(), reducedMotion = false) {
+    const viewing = camera === this.camera;
+    if (viewing && !this.viewerDirty && this.highlightStrength.value === Number(!reducedMotion)
+        && (reducedMotion || this.pointTime.value * 1000 >= this.highlightUntil)) return;
+    this.viewerDirty = !viewing;
     if (this.lastChanged >= this.firstChanged) {
       const offset = this.firstChanged * 3;
       const count = (this.lastChanged - this.firstChanged + 1) * 3;
@@ -117,6 +146,14 @@ export class MapView {
       this.firstChanged = Infinity;
       this.lastChanged = -1;
     }
+    if (this.birthsUploaded < this.map.size) {
+      this.createdAt.addUpdateRange(this.birthsUploaded, this.map.size - this.birthsUploaded);
+      this.createdAt.needsUpdate = true;
+      this.birthsUploaded = this.map.size;
+      this.highlightUntil = this.map.createdAt[this.map.size - 1] * 1000 + 2000;
+    }
+    this.pointTime.value = time / 1000;
+    this.highlightStrength.value = reducedMotion ? 0 : 1;
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
     this.viewerHelpers.visible = camera === this.camera;

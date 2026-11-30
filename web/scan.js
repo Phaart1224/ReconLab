@@ -31,13 +31,10 @@ export class ScanSession {
     this.reset();
   }
 
-  toggle() {
-    if (!this.map) return;
-    if (this.state === 'scanning') this.pause();
-    else {
-      this.state = 'scanning';
-      this.nextCaptureAt = 0;
-    }
+  start() {
+    if (!this.map || this.state === 'scanning') return;
+    this.state = 'scanning';
+    this.nextCaptureAt = 0;
   }
 
   pause() {
@@ -68,7 +65,7 @@ export class ScanSession {
     if (!this.map || frame.stageId !== this.stageId || frame.generation !== this.generation || this.state !== 'scanning') {
       return null;
     }
-    const range = this.map.integrate(this.unprojector.unproject(frame));
+    const range = this.map.integrate(this.unprojector.unproject(frame), frame.timestamp);
     this.frames++;
     return { frame, range };
   }

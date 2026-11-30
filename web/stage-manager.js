@@ -1,5 +1,5 @@
 import { MapView } from './map-view.js';
-import { VoxelMap } from './mapper.js';
+import { VoxelMap } from './mapper.js?v=voxel-births';
 
 export class StageManager {
   constructor({ canvas, controller, scan, sound, levels }) {
