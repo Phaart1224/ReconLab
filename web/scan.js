@@ -19,13 +19,15 @@ export class ScanSession {
     this.reset();
   }
 
-  attachStage(stageId, map) {
+  attachStage(stageId, map, room) {
+    this.room = room;
     this.stageId = stageId;
     this.map = map;
     this.reset();
   }
 
   detachStage() {
+    this.room = null;
     this.stageId = null;
     this.map = null;
     this.reset();
@@ -50,7 +52,7 @@ export class ScanSession {
 
     // Capture and fusion are synchronous. There is no pending queue or catch-up work.
     const frame = this.sensor.capture(scene, camera, {
-      id: this.frames + 1, stageId: this.stageId, generation: this.generation, timestamp: now,
+      epoch: this.room?.epoch ?? null, id: this.frames + 1, stageId: this.stageId, generation: this.generation, timestamp: now,
     });
     const update = this.integrateFrame(frame);
     if (update) {
@@ -62,10 +64,13 @@ export class ScanSession {
   }
 
   integrateFrame(frame) {
+    if ((frame.epoch ?? null) !== (this.room?.epoch ?? null)) return null;
     if (!this.map || frame.stageId !== this.stageId || frame.generation !== this.generation || this.state !== 'scanning') {
       return null;
     }
-    const range = this.map.integrate(this.unprojector.unproject(frame), frame.timestamp);
+    const samples = this.unprojector.unproject(frame);
+    this.room?.filterSamples?.(samples);
+    const range = this.map.integrate(samples, frame.timestamp, this.room?.isClue);
     this.frames++;
     return { frame, range };
   }

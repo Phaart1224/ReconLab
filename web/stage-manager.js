@@ -1,13 +1,22 @@
 import { MapView } from './map-view.js';
-import { VoxelMap } from './mapper.js?v=voxel-births';
+import { VoxelMap } from './mapper.js?v=g3';
 
 export class StageManager {
-  constructor({ canvas, controller, scan, sound, levels }) {
+  constructor({ canvas, controller, scan, sound, levels, sequence = [] }) {
     this.canvas = canvas;
     this.controller = controller;
     this.scan = scan;
     this.sound = sound;
     this.levels = levels;
+    this.sequence = sequence;
+    this.completed = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem('reconlab.completed') || '[]');
+      for (const id of sequence) {
+        if (!Array.isArray(saved) || !saved.includes(id)) break;
+        this.completed.add(id);
+      }
+    } catch { /* Storage is optional in embedded browsers. */ }
     this.current = null;
     this.loadGeneration = 0;
   }
@@ -46,9 +55,29 @@ export class StageManager {
     const mapView = new MapView(this.canvas, map);
     this.current = { id, room, map, mapView };
     this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y);
-    this.scan.attachStage(id, map);
+    this.scan.attachStage(id, map, room);
     this.sound?.setScene(room.scene);
     return this.current;
+  }
+
+  get continueId() {
+    return this.sequence.find(id => !this.completed.has(id)) ?? this.sequence.at(-1);
+  }
+
+  completeStage(debug) {
+    const stage = this.current;
+    if (debug || stage?.room.doorState !== 'open' || stage.id !== this.continueId) return;
+    this.completed.add(stage.id);
+    try {
+      localStorage.setItem('reconlab.completed', JSON.stringify([...this.completed]));
+    } catch { /* In-memory progress still works. */ }
+  }
+
+  nextStage(progress) {
+    const index = this.sequence.indexOf(this.current?.id);
+    const next = this.sequence[index + 1];
+    if (index < 0 || !next) throw new Error('다음 실험실이 없습니다.');
+    return this.loadStage(next, progress);
   }
 
   restartStage(onProgress) {

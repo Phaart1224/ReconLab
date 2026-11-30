@@ -15,7 +15,7 @@ export class VoxelMap {
     return this.slots.size;
   }
 
-  integrate({ positions, colors, count }, timestamp = performance.now()) {
+  integrate({ positions, colors, count }, timestamp = performance.now(), isClue) {
     let first = this.capacity;
     let last = -1;
     const createdAt = timestamp / 1000;
@@ -29,6 +29,8 @@ export class VoxelMap {
       let slot = this.slots.get(key);
       if (slot === undefined) {
         if (this.size === this.capacity) continue;
+        // The graybox number plate spans fewer than 1,024 voxels at the stage resolution.
+        if (isClue && this.size >= this.capacity - 1024 && !isClue(positions[i], positions[i+1], positions[i+2])) continue;
         slot = this.size;
         this.slots.set(key, slot);
         this.observations[slot] = 0;

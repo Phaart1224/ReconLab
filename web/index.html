@@ -22,6 +22,7 @@
       <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인 · Q 시야 전환 · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
     </div>
     <div id="scan-hud" hidden>
+      <strong id="objective"></strong>
       <output id="world-mode" aria-live="polite">Reality</output>
       <output id="scan-state" aria-live="polite">스캔 대기</output>
       <span id="scan-count">프레임 0 · 점 0</span>
@@ -50,6 +51,7 @@
         <p id="walk-description">거실에서 스캔하고 실제로 복원된 표면을 확인하세요.</p>
         <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기 · Space 점프</p>
         <label class="setting"><input id="head-bob" type="checkbox" checked> 보행 및 장비 흔들림 효과</label>
+        <label id="stage-choice">실험실 <select id="stage-select"></select></label>
         <div class="walk-actions">
           <button id="walk-start" type="button" disabled>걷기 시작</button>
           <button id="map-open" type="button" disabled>점군 보기</button>
@@ -60,9 +62,19 @@
         <noscript><p>장면을 열려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
       </section>
     </div>
+    <dialog id="terminal">
+      <form id="terminal-form">
+        <h2>출입 단말기</h2>
+        <label>번호판 코드 <input id="entry-code" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <div id="digits"></div>
+        <output id="reply" role="status"></output>
+        <button type="submit">확인</button> <button type="button" id="terminal-close">닫기</button>
+      </form>
+    </dialog>
+    <div id="fade" aria-hidden="true"></div>
     <dialog id="restart-dialog" aria-labelledby="restart-title">
       <form method="dialog">
-        <h2 id="restart-title">거실을 다시 시작할까요?</h2>
+        <h2 id="restart-title">현재 공간을 다시 시작할까요?</h2>
         <p>지금까지 복원한 점과 이동 기록이 지워집니다.</p>
         <div class="walk-actions">
           <button value="cancel" autofocus>취소</button>
@@ -77,7 +89,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js').catch((error) => {
+    import('./main.js?v=g3').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));

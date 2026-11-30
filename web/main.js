@@ -4,14 +4,15 @@ import {
   FOOTSTEP_VOLUME, SENSOR_CAMERA_FAR, SENSOR_HEIGHT, SENSOR_WIDTH,
 } from './config.js';
 import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js';
-import { GameSession, SessionMode, WorldMode } from './game.js';
+import { GameSession, SessionMode, WorldMode } from './game.js?v=g3';
 import { createIndoorScene, createTestScene } from './indoor.js';
-import { ScanSession } from './scan.js';
-import { ScannerViewmodel } from './scanner-viewmodel.js';
+import { ScanSession } from './scan.js?v=g3';
+import { ScannerViewmodel } from './scanner-viewmodel.js?v=g3';
 import { SensorPreview } from './sensor-preview.js';
-import { RgbdSensor } from './sensor.js';
+import { RgbdSensor } from './sensor.js?v=g3';
 import { Sound } from './sound.js';
-import { StageManager } from './stage-manager.js?v=voxel-births';
+import { createLab, labs } from './labs.js';
+import { StageManager } from './stage-manager.js?v=g3';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -61,7 +62,17 @@ const sensorCamera = new THREE.PerspectiveCamera(
   CAMERA_VFOV, SENSOR_WIDTH / SENSOR_HEIGHT, CAMERA_NEAR, SENSOR_CAMERA_FAR,
 );
 const testScene = new URLSearchParams(location.search).get('testScene') === '1';
-const initialStageId = testScene ? 'living-room-test' : 'living-room';
+const params = new URLSearchParams(location.search);
+const fixture = testScene ? 'living-room-test' : params.get('scene') === 'living-room' ? 'living-room' : null;
+const debugStages = params.get('debug') === '1';
+const select = document.querySelector('#stage-select');
+const terminal = document.querySelector('#terminal');
+const entry = document.querySelector('#entry-code');
+const reply = document.querySelector('#reply');
+const objective = document.querySelector('#objective');
+const fade = document.querySelector('#fade');
+let hint = false;
+let finished = false;
 const controller = new WalkingController(displayCamera, [], { x: 0, z: 0, yaw: 0 });
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -92,7 +103,9 @@ try {
 
 const stages = new StageManager({
   canvas, controller, scan, sound,
+  sequence: labs.map(lab => lab.id),
   levels: {
+    ...Object.fromEntries(labs.map(lab => [lab.id, () => createLab(lab)])),
     'living-room': (progress) => createIndoorScene(renderer, progress),
     'living-room-test': async () => {
       const room = createTestScene();
@@ -103,6 +116,41 @@ const stages = new StageManager({
       return room;
     },
   },
+});
+
+for (const lab of labs) select.add(new Option(lab.title, lab.id));
+select.addEventListener('change', () => loadRoom(false, select.value));
+document.querySelector('#stage-choice').hidden = !!fixture;
+
+for (const digit of ['1','2','3','4','5','6','7','8','9','지우기','0','⌫']) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = digit;
+  button.onclick = () => {
+    if (digit === '지우기') entry.value = '';
+    else if (digit === '⌫') entry.value = entry.value.slice(0,-1);
+    else if (entry.value.length < 4) entry.value += digit;
+    entry.focus();
+  };
+  document.querySelector('#digits').append(button);
+}
+entry.oninput = () => { entry.value = entry.value.replace(/[^0-9]/g,'').slice(0,4); };
+document.querySelector('#terminal-close').onclick = () => terminal.close();
+document.querySelector('#terminal-form').onsubmit = event => {
+  event.preventDefault();
+  const message = stages.current.room.submit(entry.value);
+  sound?.play('move', null, message ? 0.12 : 0.25);
+  if (message) {
+    reply.textContent = message;
+    entry.select();
+  } else {
+    terminal.close();
+  }
+};
+terminal.addEventListener('close', () => {
+  session.mode = SessionMode.PAUSE;
+  updateInterface();
+  startButton.focus();
 });
 
 const isLocked = () => document.pointerLockElement === canvas;
@@ -130,7 +178,7 @@ function updateInterface() {
   const paused = session.mode === SessionMode.PAUSE;
   const error = session.mode === SessionMode.ERROR;
   const loading = session.mode === SessionMode.LOADING;
-  menu.hidden = playing || viewing;
+  menu.hidden = playing || viewing || terminal.open;
   hud.hidden = !playing;
   reticle.hidden = !playing;
   scanHud.hidden = !(viewing || playing);
@@ -139,7 +187,17 @@ function updateInterface() {
   description.textContent = paused
     ? '걷기를 일시정지했습니다.'
     : '거실에서 스캔하고 실제로 복원된 표면을 확인하세요.';
+  const stage = stages.current;
+  if (stage?.room.title) description.textContent = finished ? '다섯 실험실의 출구를 통과했습니다.' : stage.room.title;
+  if (paused && stage?.room.doorState === 'unlocked') {
+    description.textContent = '잠금이 풀렸습니다. 계속 걷기를 눌러 출구로 이동하세요.';
+  }
+  select.disabled = loading;
+  for (const option of select.options) option.disabled = !(debugStages || stages.completed.has(option.value) || option.value === stages.continueId);
+  if (stage?.room.title) select.value = stage.id;
   startButton.textContent = error ? '다시 불러오기' : (paused ? '계속 걷기' : '걷기 시작');
+  if (finished) startButton.textContent = '다시 플레이';
+  else if (stage?.room.title && session.mode === SessionMode.MENU && stages.completed.size) startButton.textContent = '계속하기';
   startButton.disabled = loading;
   mapOpen.disabled = !session.canStart;
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
@@ -214,7 +272,7 @@ function lockFailed(error) {
 }
 
 function startWalking() {
-  if (!session.canStart || restartDialog.open || lockRequested || isLocked() || document.hidden) return;
+  if (finished || !session.canStart || restartDialog.open || lockRequested || isLocked() || document.hidden) return;
   startStatus.textContent = '';
   lockRequested = true;
   sound?.resume()?.catch(audioFailed);
@@ -256,6 +314,7 @@ document.addEventListener('pointerlockchange', () => {
 
 startButton.addEventListener('click', () => {
   if (session.mode === SessionMode.ERROR) location.reload();
+  else if (finished) loadRoom(false, labs[0].id);
   else startWalking();
 });
 canvas.addEventListener('click', () => {
@@ -280,7 +339,7 @@ restartDialog.addEventListener('close', async () => {
   startButton.focus({ preventScroll: true });
 });
 window.addEventListener('keydown', (event) => {
-  if (restartDialog.open) return;
+  if (restartDialog.open || terminal.open) return;
   if (isViewing() && event.code === 'Escape') {
     event.preventDefault();
     if (!event.repeat) closeViewer();
@@ -297,7 +356,19 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (!isPlaying()) return;
-  if (MOVE_KEYS.has(event.code)) {
+  const lab = stages.current?.room;
+  if (event.code === 'KeyE' && !event.repeat && lab?.targetsTerminal?.(displayCamera)
+      && (session.worldMode === WorldMode.REALITY || lab.observed)) {
+    session.mode = SessionMode.TERMINAL;
+    suspendPlay();
+    entry.value = '';
+    reply.textContent = '';
+    terminal.showModal();
+    updateInterface();
+    entry.focus();
+  } else if (event.code === 'KeyH' && !event.repeat) {
+    hint = !hint;
+  } else if (MOVE_KEYS.has(event.code)) {
     event.preventDefault();
     controller.keys.add(event.code);
   } else if (FAST_KEYS.has(event.code)) {
@@ -325,13 +396,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseWalking();
 });
 
-async function loadRoom(restart = false) {
+async function loadRoom(restart = false, id = fixture ?? stages.continueId, next = false) {
+  finished = false;
+  hint = false;
   session.beginLoading();
   suspendPlay();
   captureFailed = false;
   preview.reset();
   sceneWarning.textContent = '';
-  startStatus.textContent = '거실을 불러오는 중…';
+  startStatus.textContent = '공간을 불러오는 중…';
   updateInterface();
   renderer.clear();
 
@@ -344,7 +417,7 @@ async function loadRoom(restart = false) {
       return 'RS-01 장비 모델을 불러오지 못했습니다. R 키로 스캔할 수 있습니다.';
     });
     const [stage, equipmentWarning] = await Promise.all([
-      restart ? stages.restartStage(progress) : stages.loadStage(initialStageId, progress),
+      next ? stages.nextStage(progress) : (restart ? stages.restartStage(progress) : stages.loadStage(id, progress)),
       equipment,
     ]);
     if (!stage) return;
@@ -357,7 +430,7 @@ async function loadRoom(restart = false) {
     session.restart();
   } catch (error) {
     console.error('Stage loading failed:', error);
-    startStatus.textContent = `거실을 불러오지 못했습니다. ${error.message || error}`;
+    startStatus.textContent = `공간을 불러오지 못했습니다. ${error.message || error}`;
     session.failLoading();
   }
   updateInterface();
@@ -382,6 +455,21 @@ function captureFrame(stage) {
   }
 }
 
+async function exitLab(stage) {
+  session.beginLoading();
+  suspendPlay();
+  fade.classList.add('active');
+  stages.completeStage(debugStages);
+  updateInterface();
+  await new Promise(resolve => setTimeout(resolve, 210));
+  if (stage.id === labs.at(-1).id) {
+    finished = true;
+    session.restart();
+    updateInterface();
+  } else await loadRoom(false, undefined, true);
+  fade.classList.remove('active');
+}
+
 let previousTime;
 renderer.setAnimationLoop((time) => {
   const dt = previousTime === undefined ? 0 : (time - previousTime) / 1000;
@@ -397,6 +485,16 @@ renderer.setAnimationLoop((time) => {
   if (playing) {
     controller.bobEnabled = !reducedMotion;
     const stepped = controller.update(dt);
+    if (stage.room.title) {
+      const room = stage.room;
+      if (room.advance(dt, controller.root)) { void exitLab(stage); return; }
+      const target = (session.worldMode === WorldMode.REALITY || room.observed) && room.targetsTerminal(displayCamera);
+      const action = room.doorState !== 'locked' ? '열린 출구로 이동하세요.' : target ? 'E · 단말기 사용'
+        : hint ? '출구 왼쪽의 번호판을 스캔하고 오른쪽 단말기에 번호를 입력하세요.'
+        : room.observed ? '번호판 등록 완료 · 단말기로 이동' : '번호판을 스캔하세요 · H 도움말';
+      const text = room.title + ' · ' + action;
+      if (objective.textContent !== text) objective.textContent = text;
+    }
     sound?.setListener(displayCamera.position, displayCamera.quaternion);
     if (stepped) sound?.play('step_hard', controller.root, FOOTSTEP_VOLUME);
     scanner.update(dt, controller, reducedMotion);
@@ -411,7 +509,7 @@ renderer.setAnimationLoop((time) => {
   if (session.worldMode === WorldMode.DIGITAL) stage.mapView.render(renderer, displayCamera, time, reducedMotion);
   else renderer.render(stage.room.scene, displayCamera);
   if (playing) {
-    scanner.updateScreen(time, { stageId: stage.id, status: scanner.status(scan.state, captureFailed), points: stage.map.size });
+    scanner.updateScreen(time, { stageId: stage.id, observed: stage.room.observed, status: scanner.status(scan.state, captureFailed), points: stage.map.size });
     scanner.render(renderer);
   }
 });

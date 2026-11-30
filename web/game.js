@@ -2,6 +2,7 @@ export const SessionMode = {
   LOADING: 'loading',
   MENU: 'menu',
   PLAY: 'play',
+  TERMINAL: 'terminal',
   PAUSE: 'pause',
   VIEWER: 'viewer',
   ERROR: 'error',
