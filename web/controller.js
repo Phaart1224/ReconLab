@@ -1,22 +1,26 @@
 import { MathUtils, Vector3 } from 'three';
 import {
   ACCEL, BOB_LATERAL, BOB_VERTICAL, COLLISION_PASSES, COLLISION_STEP, DECEL,
-  EYE_HEIGHT, FAST_SPEED, FAST_STEP_LENGTH, MAX_DT, MOUSE_SENSITIVITY,
-  PITCH_LIMIT, PLAYER_RADIUS, WALK_SPEED, WALK_STEP_LENGTH,
+  EYE_HEIGHT, FAST_SPEED, FAST_STEP_LENGTH, GRAVITY, JUMP_SPEED, MAX_DT, MOUSE_SENSITIVITY,
+  PITCH_LIMIT, PLAYER_HEIGHT, PLAYER_RADIUS, WALK_SPEED, WALK_STEP_LENGTH,
 } from './config.js';
 import { pushOut } from './physics.js';
 
 export const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
 export const FAST_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+const CONTACT_EPSILON = 1e-5;
 
 export class WalkingController {
-  constructor(camera, colliders, spawn) {
+  constructor(camera, colliders, spawn, ceiling = Infinity) {
     this.camera = camera;
     this.colliders = colliders;
     this.root = new Vector3(spawn.x, 0, spawn.z);
     this.yaw = spawn.yaw;
     this.pitch = 0;
     this.velocity = new Vector3();
+    this.verticalSpeed = 0;
+    this.grounded = true;
+    this.maximumFeetHeight = ceiling - PLAYER_HEIGHT;
     this.velocityChange = new Vector3();
     this.keys = new Set();
     this.bobEnabled = true;
@@ -33,6 +37,27 @@ export class WalkingController {
   stop() {
     this.keys.clear();
     this.velocity.set(0, 0, 0);
+    this.verticalSpeed = 0;
+    this.root.y = this.supportHeight();
+    this.grounded = true;
+  }
+
+  reset(spawn) {
+    this.root.set(spawn.x, 0, spawn.z);
+    this.yaw = spawn.yaw;
+    this.pitch = 0;
+    this.stop();
+    this.bobWeight = 0;
+    this.stride = 0;
+    this.update(0);
+  }
+
+  jump() {
+    if (this.grounded) {
+      this.verticalSpeed = JUMP_SPEED;
+      this.grounded = false;
+      this.bobWeight = 0;
+    }
   }
 
   update(delta) {
@@ -51,39 +76,82 @@ export class WalkingController {
     this.velocityChange.clampLength(0, (isMoving ? ACCEL : DECEL) * dt);
     this.velocity.add(this.velocityChange);
 
-    const distance = this.move(dt);
+    const groundDistance = this.move(dt);
     const stepLength = fast ? FAST_STEP_LENGTH : WALK_STEP_LENGTH;
-    const nextStride = this.stride + distance / stepLength;
-    const stepped = Math.floor(nextStride) > Math.floor(this.stride);
+    const nextStride = this.stride + groundDistance / stepLength;
+    const stepped = this.grounded && Math.floor(nextStride) > Math.floor(this.stride);
     // Two steps complete one lateral cycle. Keep phase bounded while preserving either foot.
     this.stride = nextStride % 2;
 
-    const bobTarget = dt > 0 ? Math.min(distance / (speed * dt), 1) : 0;
+    const bobTarget = dt > 0 ? Math.min(groundDistance / (speed * dt), 1) : 0;
     this.bobWeight = MathUtils.lerp(this.bobWeight, bobTarget, 1 - Math.exp(-10 * dt));
-    const weight = this.bobEnabled ? this.bobWeight * (fast ? 1.25 : 1) : 0;
+    const weight = this.bobEnabled && this.grounded ? this.bobWeight * (fast ? 1.25 : 1) : 0;
     const phase = this.stride * Math.PI * 2;
     const lateral = BOB_LATERAL * weight * Math.sin(phase / 2);
     const vertical = BOB_VERTICAL * weight * Math.sin(phase);
-    this.camera.position.set(this.root.x + cos * lateral, EYE_HEIGHT + vertical, this.root.z - sin * lateral);
+    this.camera.position.set(this.root.x + cos * lateral, this.root.y + EYE_HEIGHT + vertical, this.root.z - sin * lateral);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     return stepped;
   }
 
+  supportHeight() {
+    const { x, y, z } = this.root;
+    let height = 0;
+    for (const collider of this.colliders) {
+      if (!collider.walkable || collider.height <= height || collider.height > y + CONTACT_EPSILON) continue;
+      if (collider.type === 'circle') {
+        if (Math.hypot(x - collider.c[0], z - collider.c[1]) < PLAYER_RADIUS + collider.r) {
+          height = collider.height;
+        }
+      } else {
+        const nearestX = MathUtils.clamp(x, collider.lo[0], collider.hi[0]);
+        const nearestZ = MathUtils.clamp(z, collider.lo[1], collider.hi[1]);
+        if (Math.hypot(x - nearestX, z - nearestZ) < PLAYER_RADIUS) height = collider.height;
+      }
+    }
+    return height;
+  }
+
+  moveVertically(dt) {
+    const support = this.supportHeight();
+    // A descending player can land on the highest intersecting surface beneath their feet.
+    const height = this.root.y + this.verticalSpeed * dt - 0.5 * GRAVITY * dt * dt;
+    if (height <= support) {
+      this.root.y = support;
+      this.verticalSpeed = 0;
+      this.grounded = true;
+    } else if (height >= this.maximumFeetHeight && this.verticalSpeed > 0) {
+      this.root.y = this.maximumFeetHeight;
+      this.verticalSpeed = 0;
+      this.grounded = false;
+    } else {
+      this.root.y = height;
+      this.verticalSpeed -= GRAVITY * dt;
+      this.grounded = false;
+    }
+  }
+
   move(dt) {
-    const steps = Math.ceil(this.velocity.length() * dt / COLLISION_STEP);
-    if (steps === 0) return 0;
+    if (dt === 0) return 0;
+    const speed = Math.max(this.velocity.length(), Math.abs(this.verticalSpeed) + GRAVITY * dt);
+    const steps = Math.max(1, Math.ceil(speed * dt / COLLISION_STEP));
 
     const stepTime = dt / steps;
-    let distance = 0;
+    let groundDistance = 0;
     for (let i = 0; i < steps; i++) {
       const previousX = this.root.x;
       const previousZ = this.root.z;
+      const wasGrounded = this.grounded;
       this.root.addScaledVector(this.velocity, stepTime);
       const targetX = this.root.x;
       const targetZ = this.root.z;
 
+      // A furniture side only blocks the player while its vertical span intersects the body.
+      const blocking = this.colliders.filter((collider) =>
+        this.root.y < collider.height - CONTACT_EPSILON
+        && this.root.y + PLAYER_HEIGHT > (collider.minY ?? 0) + CONTACT_EPSILON);
       for (let pass = 0; pass < COLLISION_PASSES; pass++) {
-        pushOut(this.root, PLAYER_RADIUS, this.colliders);
+        pushOut(this.root, PLAYER_RADIUS, blocking);
       }
 
       const dx = this.root.x - previousX;
@@ -92,8 +160,9 @@ export class WalkingController {
         // Follow the resolved displacement so the component along a wall can keep moving.
         this.velocity.set(dx / stepTime, 0, dz / stepTime);
       }
-      distance += Math.hypot(dx, dz);
+      this.moveVertically(stepTime);
+      if (wasGrounded && this.grounded) groundDistance += Math.hypot(dx, dz);
     }
-    return distance;
+    return groundDistance;
   }
 }

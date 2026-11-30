@@ -4,8 +4,10 @@ export const DEVICE_PIXEL_RATIO = 1;
 
 export const CAMERA_VFOV = 60;
 export const CAMERA_NEAR = 0.08;
-export const CAMERA_FAR = 10;
+export const DISPLAY_CAMERA_FAR = 60;
+export const SENSOR_CAMERA_FAR = 10;
 export const EYE_HEIGHT = 1.65;
+export const PLAYER_HEIGHT = 1.78;
 export const PLAYER_RADIUS = 0.26;
 
 export const MAX_DT = 0.05;
@@ -13,6 +15,8 @@ export const WALK_SPEED = 1.6;
 export const FAST_SPEED = 2.5;
 export const ACCEL = 12;
 export const DECEL = 16;
+export const GRAVITY = 9.81;
+export const JUMP_SPEED = 3.80;
 export const MOUSE_SENSITIVITY = 0.002;
 export const PITCH_LIMIT = 85 * Math.PI / 180;
 export const COLLISION_STEP = 0.06;

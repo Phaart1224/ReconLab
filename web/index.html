@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ReconLab</title>
+  <title>ReconLab: Beyond the Visible</title>
   <link rel="stylesheet" href="./styles.css">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
@@ -18,13 +18,14 @@
 <body>
   <main id="viewport" aria-label="ReconLab 실내 보행">
     <div id="walk-hud" hidden>
-      <span>WASD 이동 · Shift 빠르게 · R 스캔 · Tab 점군 · M 음소거 · Esc 일시정지</span>
-      <output id="audio-status" aria-live="polite"></output>
+      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · Q 시야 전환 · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
     </div>
     <div id="scan-hud" hidden>
+      <output id="world-mode" aria-live="polite">Reality</output>
       <output id="scan-state" aria-live="polite">스캔 대기</output>
       <span id="scan-count">프레임 0 · 점 0</span>
       <span id="scan-limit" hidden>점군 저장 한도 도달</span>
+      <output id="audio-status" aria-live="polite"></output>
     </div>
     <aside id="sensor-preview" aria-label="마지막 RGB-D 프레임" hidden>
       <figure>
@@ -44,18 +45,30 @@
     </div>
     <div id="walk-menu">
       <section class="walk-panel" aria-labelledby="walk-title">
-        <h1 id="walk-title">ReconLab</h1>
-        <p id="walk-description">거실을 1인칭으로 둘러보세요.</p>
-        <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기</p>
+        <h1 id="walk-title">ReconLab: Beyond the Visible</h1>
+        <p id="walk-description">거실에서 스캔하고 실제로 복원된 표면을 확인하세요.</p>
+        <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기 · Space 점프</p>
         <label class="setting"><input id="head-bob" type="checkbox" checked> 걸을 때 시점 흔들림</label>
         <div class="walk-actions">
           <button id="walk-start" type="button" disabled>걷기 시작</button>
           <button id="map-open" type="button" disabled>점군 보기</button>
+          <button id="restart-open" type="button" hidden>다시 시작</button>
         </div>
         <p id="start-status" role="status"></p>
+        <p id="scene-warning" role="status"></p>
         <noscript><p>장면을 열려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
       </section>
     </div>
+    <dialog id="restart-dialog" aria-labelledby="restart-title">
+      <form method="dialog">
+        <h2 id="restart-title">거실을 다시 시작할까요?</h2>
+        <p>지금까지 복원한 점과 이동 기록이 지워집니다.</p>
+        <div class="walk-actions">
+          <button value="cancel" autofocus>취소</button>
+          <button value="restart">다시 시작</button>
+        </div>
+      </form>
+    </dialog>
   </main>
   <script type="module">
     const status = document.getElementById('start-status');

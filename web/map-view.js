@@ -19,11 +19,14 @@ export class MapView {
     this.controls.minDistance = 0.6;
     this.controls.maxDistance = 25;
     this.controls.update();
+    this.controls.saveState();
     this.controls.enabled = false;
 
+    this.viewerHelpers = new THREE.Group();
+    this.scene.add(this.viewerHelpers);
     const grid = new THREE.GridHelper(12, 24, 0x536674, 0x293a48);
     grid.position.y = -0.04;
-    this.scene.add(grid);
+    this.viewerHelpers.add(grid);
 
     this.pointGeometry = new THREE.BufferGeometry();
     this.positions = new THREE.BufferAttribute(map.positions, 3).setUsage(THREE.DynamicDrawUsage);
@@ -43,7 +46,7 @@ export class MapView {
     this.pathGeometry.setAttribute('position', this.path);
     const trajectory = new THREE.Line(this.pathGeometry, new THREE.LineBasicMaterial({ color: 0x62e6cc }));
     trajectory.frustumCulled = false;
-    this.scene.add(trajectory);
+    this.viewerHelpers.add(trajectory);
 
     // The sensor marker draws a short frustum so its direction is visible in the orbit view.
     const z = -0.35;
@@ -55,7 +58,7 @@ export class MapView {
     frustumGeometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3));
     this.frustum = new THREE.LineSegments(frustumGeometry, new THREE.LineBasicMaterial({ color: 0xffca84 }));
     this.frustum.matrixAutoUpdate = false;
-    this.scene.add(this.frustum);
+    this.viewerHelpers.add(this.frustum);
     this.position = new THREE.Vector3();
     this.rotation = new THREE.Quaternion();
     this.pathPosition = new THREE.Vector3();
@@ -94,7 +97,7 @@ export class MapView {
     this.frustum.visible = false;
   }
 
-  render(renderer) {
+  render(renderer, camera = this.camera) {
     if (this.lastChanged >= this.firstChanged) {
       const offset = this.firstChanged * 3;
       const count = (this.lastChanged - this.firstChanged + 1) * 3;
@@ -107,6 +110,7 @@ export class MapView {
     }
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
-    renderer.render(this.scene, this.camera);
+    this.viewerHelpers.visible = camera === this.camera;
+    renderer.render(this.scene, camera);
   }
 }

@@ -71,6 +71,15 @@
 | `assets/textures/Planks021` | https://ambientcg.com/view?id=Planks021 |
 | `assets/textures/Bricks090` | https://ambientcg.com/view?id=Bricks090 |
 
+## ReconLab 실내 에셋
+
+| 파일 | 에셋 · 제작자 | 출처 | 라이선스 |
+|---|---|---|---|
+| `assets/indoor/models/mid_century_lounge_chair.glb` | Mid Century Lounge Chair · Kuutti Siitonen | https://polyhaven.com/a/mid_century_lounge_chair | [CC0](https://polyhaven.com/license) |
+| `assets/indoor/models/modern_coffee_table_01.glb` | Modern Coffee Table 01 · Amin | https://polyhaven.com/a/modern_coffee_table_01 | [CC0](https://polyhaven.com/license) |
+
+두 모델은 Poly Haven의 1K glTF, 메시 바이너리, JPG 텍스처를 각각 단일 GLB로 묶었습니다. 장면에서 사용할 때 크기와 바닥 기준점을 조정했습니다. 바닥에는 위의 Planks021, 간접 환경광에는 기존 Studio Small 09를 재사용합니다.
+
 ## 에셋을 더 쓰고 싶다면
 
 - Kenney에는 이 밖에도 CC0 3D 키트가 많습니다(가구, 우주, 성, 음식, 플랫포머 등). 같은 스타일이라 섞어 쓰기 좋습니다.

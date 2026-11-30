@@ -101,7 +101,8 @@ body {
   outline-offset: 3px;
 }
 
-#start-status {
+#start-status,
+#scene-warning {
   margin: 12px 0 0;
   color: #f3ce9d;
   font-size: 13px;
@@ -126,6 +127,7 @@ body {
 
 [hidden],
 #start-status:empty,
+#scene-warning:empty,
 #audio-status:empty {
   display: none !important;
 }
@@ -139,6 +141,8 @@ body {
 }
 
 #map-open,
+#restart-open,
+#restart-dialog button,
 #map-menu button {
   padding: 9px 12px;
   border: 1px solid #596b70;
@@ -147,6 +151,24 @@ body {
   color: #f4f5ef;
   font: inherit;
   cursor: pointer;
+}
+
+#restart-dialog {
+  max-width: min(90vw, 380px);
+  padding: 24px;
+  border: 1px solid #56696b;
+  border-radius: 12px;
+  background: #182528;
+  color: inherit;
+}
+
+#restart-dialog::backdrop {
+  background: rgb(12 22 25 / 66%);
+}
+
+#restart-dialog h2 {
+  margin: 0;
+  font-size: 20px;
 }
 
 #map-open:disabled,
@@ -174,7 +196,8 @@ body {
   pointer-events: none;
 }
 
-#scan-state {
+#scan-state,
+#world-mode {
   color: #b5e4d5;
   font-weight: 700;
 }
