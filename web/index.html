@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=pointer-lock">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -19,7 +19,7 @@
   <main id="viewport" aria-label="ReconLab 실내 보행">
     <div id="reticle" aria-hidden="true" hidden></div>
     <div id="walk-hud" hidden>
-      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인<span id="switch-view-hint"> · Q 시야 전환</span> · Tab 뷰어 · M 음소거 · Esc 일시정지</span>
+      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인<span id="switch-view-hint"> · Q 시야 전환</span> · Tab 뷰어 · M 음소거 · Esc 마우스 잠금 해제</span>
     </div>
     <div id="scan-hud" hidden>
       <strong id="objective"></strong>
@@ -90,7 +90,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js?v=g4').catch((error) => {
+    import('./main.js?v=pointer-lock').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));

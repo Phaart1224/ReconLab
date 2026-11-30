@@ -181,6 +181,7 @@ function updateInterface() {
   const paused = session.mode === SessionMode.PAUSE;
   const error = session.mode === SessionMode.ERROR;
   const loading = session.mode === SessionMode.LOADING;
+  viewport.classList.toggle('is-playing', playing);
   menu.hidden = playing || viewing || terminal.open;
   hud.hidden = !playing;
   reticle.hidden = !playing;
@@ -358,9 +359,11 @@ restartDialog.addEventListener('close', async () => {
 });
 window.addEventListener('keydown', (event) => {
   if (restartDialog.open || terminal.open) return;
-  if (isViewing() && event.code === 'Escape') {
+  if (event.code === 'Escape' && (isViewing() || session.mode === SessionMode.PLAY || lockRequested)) {
     event.preventDefault();
-    if (!event.repeat) closeViewer();
+    if (event.repeat) return;
+    if (isViewing()) closeViewer();
+    else pauseWalking();
     return;
   }
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();

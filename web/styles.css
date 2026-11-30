@@ -27,6 +27,10 @@ body {
   outline: none;
 }
 
+#viewport.is-playing {
+  cursor: none;
+}
+
 #walk-menu {
   display: grid;
   position: absolute;
