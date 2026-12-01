@@ -8,11 +8,12 @@ const ORTHO_HEIGHT = 4.4;
 const PATH_ROTATION = 8 * Math.PI / 180;
 
 export class MapView {
-  constructor(canvas, map, orthographicViewer = false, topViewWidth = 0) {
+  constructor(canvas, map, orthographicViewer = false, topViewWidth = 0, showCameraPath = true) {
     this.map = map;
     this.orthographicViewer = orthographicViewer;
     this.topViewer = topViewWidth > 0;
     this.topActive = false;
+    this.showCameraPath = showCameraPath;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x141b24);
     const aspect = DISPLAY_WIDTH / DISPLAY_HEIGHT;
@@ -106,6 +107,7 @@ export class MapView {
     this.pathGeometry.setAttribute('position', this.path);
     const trajectory = new THREE.Line(this.pathGeometry, new THREE.LineBasicMaterial({ color: 0x62e6cc }));
     trajectory.frustumCulled = false;
+    trajectory.visible = showCameraPath;
     this.viewerHelpers.add(trajectory);
 
     // The sensor marker draws a short frustum so its direction is visible in the orbit view.
@@ -155,7 +157,7 @@ export class MapView {
   setMarker(matrix) {
     this.frustum.matrix.fromArray(matrix);
     this.frustum.matrixWorldNeedsUpdate = true;
-    this.frustum.visible = true;
+    this.frustum.visible = this.showCameraPath;
     this.viewerDirty = true;
   }
 

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { sectionPuzzle } from './section-puzzle.js?v=wide';
-import { createLabArt } from './lab-art.js?v=p2';
+import { createLabArt, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { VOXEL_SIZE } from './config.js';
-import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=p2';
+import { darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=p2';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js';
+import { signalCalibration } from './signal-calibration.js';
 
 export const labs = [
-  { id: 'calibration', title: 'Calibration Room', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
+  { id: 'calibration', title: 'Signal Calibration', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
   { id: 'dark', title: 'Dark Chamber', width: 14, depth: 14, startZ: 4, accent: 0xbc8740 },
   { id: 'occlusion', title: 'Occlusion Lab', width: 18, depth: 16, startZ: 4, accent: 0xad684e },
   { id: 'perspective', title: 'Perspective Lab', width: 18, depth: 18, startZ: 3, accent: 0x527ea9 },
@@ -101,7 +102,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
   }
   const puzzleStart = scene.children.length;
   const puzzle = id === 'orientation' ? orientationPuzzle({ box, relief, label, scene, front, pickup })
-    : id === 'calibration' ? calibrationPuzzle(box, relief, label, front)
+    : id === 'calibration' ? signalCalibration({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER })
     : id === 'dark' ? darkPuzzle(box, relief, label)
     : id === 'perspective' ? perspectivePuzzle(box)
     : id === 'occlusion' ? occlusionPuzzle(box, label)
@@ -119,6 +120,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
   ray.far = 2.2;
   const targets = scene.children.filter(object => object === keypad || object === screen
     || object.userData.keypad || object.userData.puzzleAction || object.userData.switchId !== undefined);
+  const lookThroughGroups = targets.some(object => object.children.length > 0);
   const hits = [];
   const forward = new THREE.Vector3();
   const clues = puzzle.clues;
@@ -151,7 +153,6 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     resetSectionTrace() { puzzle.resetTrace?.(); },
     get calibrated() { return !!puzzle.reviewed; },
     terminalPrompt: puzzle?.terminalPrompt,
-    calibration: id === 'calibration',
     get observed() { return observed.size === clues.length; },
     get clueCount() { return observed.size; },
     clueTotal: clues.length,
@@ -159,12 +160,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
       if (this.doorState !== 'locked') return '시작 지점 반대편의 열린 출구로 이동하세요.';
       return puzzle.instruction([...observed], hint);
     },
-    confirmCalibration() {
-      if (!this.calibration || !this.observed || this.doorState !== 'locked') return false;
-      if (this.calibrated) return false;
-      puzzle.review();
-      return true;
-    },
+    reviewRecord() { if (this.observed) puzzle.review?.(); },
     confirmProjection() {
       if (!this.verifyProjection || !this.observed || this.doorState !== 'locked') return false;
       this.doorState = 'unlocked';
@@ -174,7 +170,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
       if (!puzzle.use || this.doorState !== 'locked') return '장치가 대기 중입니다.';
       if (puzzle.canInteract && !puzzle.canInteract(target)) return '장치가 대기 중입니다.';
       const message = puzzle.use(target, this.observed);
-      if (!message && !puzzle.isSolved) this.doorState = 'unlocked';
+      if (!message && (!puzzle.isSolved || puzzle.isSolved())) this.doorState = 'unlocked';
       return message;
     },
     resetObservations() {
@@ -221,7 +217,6 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     target(camera, digital, live = false) {
       if (this.doorState !== 'locked' || (this.liveScan && !live) || (digital && !this.digitalOnly && !this.observed)) return null;
       ray.set(camera.position, camera.getWorldDirection(forward));
-      const lookThroughGroups = !!tutorial;
       if (ray.intersectObjects(targets, lookThroughGroups, hits).length === 0) return null;
       hits.length = 0;
       // A nearby control still needs an unobstructed line of sight.

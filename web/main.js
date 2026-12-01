@@ -15,9 +15,9 @@ import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=p1';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=p2';
+import { createLab, labs } from './labs.js?v=p3';
 import { ORIENTATION } from './orientation.js';
-import { StageManager } from './stage-manager.js?v=p2';
+import { StageManager } from './stage-manager.js?v=p3';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -62,7 +62,6 @@ const mapEmpty = document.getElementById('map-empty');
 const mapOpen = document.getElementById('map-open');
 const viewerKeyHint = document.querySelector('#viewer-key-hint');
 const switchViewHint = document.querySelector('#switch-view-hint');
-const calibrationConfirm = document.querySelector('#calibration-confirm');
 const mapProjection = document.querySelector('#map-projection');
 const mapTop = document.querySelector('#map-top');
 const mapControlsHelp = document.querySelector('#map-controls-help');
@@ -190,7 +189,7 @@ const stages = new StageManager({
 
 const levelDescriptions = {
   orientation: '장비를 받아 이동, 공간 복원, 복원 기록 관찰과 장치 조작을 익힙니다.',
-  calibration: '보정 장비를 양쪽에서 관측하고 스캔 기록을 확인합니다.',
+  calibration: '세 모듈의 방향 기록을 복원해 상대 회전을 해석하고 중앙 콘솔에서 검증합니다.',
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
   occlusion: '가림막 너머의 작업대와 바닥 회로를 관측합니다.',
   perspective: '흩어진 구조물을 복원해 시점에 따라 달라지는 형태를 읽습니다.',
@@ -381,8 +380,6 @@ function updateInterface() {
   document.querySelector('#switch-view-key').hidden = switchViewHint.hidden;
   viewerKeyHint.hidden = !!room?.liveScan;
   document.querySelector('#viewer-key').hidden = viewerKeyHint.hidden;
-  calibrationConfirm.hidden = !room?.calibration;
-  calibrationConfirm.disabled = !(viewing && room?.observed && !room.calibrated && room.doorState === 'locked');
   restartButton.hidden = !paused;
   const stage = stages.current;
   const name = stage?.room.title ?? (fixture ? '거실 복원 실험' : '');
@@ -402,6 +399,9 @@ function updateInterface() {
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
   if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
   if (viewing && room?.tutorial && !finished) objective.textContent = room.tutorial.viewerInstruction();
+  if (viewing && !finished && stage?.id === 'calibration') {
+    objective.textContent = room.observed && !hint ? '세 모듈의 뒷면 표식을 비교한 뒤 보행으로 돌아가세요.' : room.instruction(hint);
+  }
   if (viewing && room?.topViewer && !finished) objective.textContent = room.instruction(hint);
   if (viewing && !finished && room?.orthographicViewer) {
     objective.textContent = room.observed && hint === 0
@@ -427,6 +427,7 @@ function openViewer() {
   stage.mapView.viewerDirty = true;
   if (latestPreviewFrame) preview.update(latestPreviewFrame);
   session.openViewer();
+  stage.room.reviewRecord?.();
   suspendPlay();
   if (stage.room.digitalOnly) {
     displayCamera.updateMatrixWorld(true);
@@ -702,11 +703,6 @@ mapRegister.addEventListener('click', () => {
   closeViewer();
 });
 mapReplay.addEventListener('click', () => loadRoom(false, campaign[0]));
-calibrationConfirm.addEventListener('click', () => {
-  if (!isViewing() || !stages.current.room.confirmCalibration()) return;
-  sound?.play('scan_clue');
-  closeViewer();
-});
 mapReset.addEventListener('click', () => {
   resetMap();
   updateInterface();
@@ -738,7 +734,8 @@ window.addEventListener('keydown', (event) => {
   }
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();
   const lab = stages.current?.room;
-  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && (lab?.tutorial || lab?.orthographicViewer || lab?.topViewer) && !finished))) {
+  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing()
+    && (lab?.tutorial || stages.current?.id === 'calibration' || lab?.orthographicViewer || lab?.topViewer) && !finished))) {
     hint = (hint + 1) % (lab?.topViewer ? 4 : lab?.orthographicViewer ? 3 : 2);
     objectiveUntil = performance.now() + 10000;
     updateInterface();
@@ -776,7 +773,7 @@ window.addEventListener('keydown', (event) => {
         scanner.equip();
         renderer.shadowMap.needsUpdate = true;
         sound?.play('select');
-      } else if (!message && target === 'training-dial') {
+      } else if (!message && isDialAction(target)) {
         sound?.play('select');
       } else {
         sound?.play(message ? 'denied' : lab.doorState === 'unlocked' ? 'solved' : 'scan_clue');
@@ -917,9 +914,14 @@ async function exitLab(stage) {
   fade.classList.remove('active');
 }
 
+function isDialAction(target) {
+  return target === 'training-dial' || (typeof target === 'string' && target.startsWith('signal-dial-'));
+}
+
 function updatePlayHud(room, target, time) {
   const action = target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
-    : target === 'training-pickup' ? 'RS-01 획득' : target === 'training-dial' ? '다이얼 회전'
+    : target === 'training-pickup' ? 'RS-01 획득' : isDialAction(target) ? '다이얼 회전'
+      : target === 'signal-verify' ? '보정 검증'
       : target !== null ? '패널 선택' : '';
   if (interactionLabel.textContent !== action) interactionLabel.textContent = action;
   if (interaction.hidden !== !action) interaction.hidden = !action;

@@ -46,7 +46,6 @@
     </aside>
     <div id="map-menu" hidden>
       <p id="map-empty">보행 모드에서 R 키로 스캔을 시작하세요.</p>
-      <button id="calibration-confirm" type="button" hidden disabled>양면 보정 확인</button>
       <p id="ending-title" hidden>시설 탈출 완료 · 마지막 복원 기록</p>
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
@@ -170,7 +169,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=p2').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=p3').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>

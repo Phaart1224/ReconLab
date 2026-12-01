@@ -1,4 +1,4 @@
-import { MapView } from './map-view.js?v=wide';
+import { MapView } from './map-view.js?v=p3';
 import { VoxelMap } from './mapper.js?v=wide';
 
 const PROGRESS_KEY = 'reconlab.completed.v2';
@@ -58,7 +58,7 @@ export class StageManager {
 
   initializeStage(id, room) {
     const map = new VoxelMap(undefined, room.voxelSize);
-    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth);
+    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth, id !== 'calibration');
     if (room.tutorial) {
       mapView.camera.position.set(2.65, 2.2, 3.7);
       mapView.controls.target.set(0, 0.85, 0);
