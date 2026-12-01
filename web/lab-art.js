@@ -76,7 +76,7 @@ function surfaceTile(type) {
 }
 
 export function createLabArt({ id, title, width, depth, accent, scene, box, label, textures }) {
-  const style = palettes[id];
+  const style = id === 'orientation' ? palettes.calibration : palettes[id];
   const roomNumber = Object.keys(palettes).indexOf(id) + 1;
   const front = -depth / 2;
   const halfWidth = width / 2;
@@ -267,7 +267,7 @@ export function createLabArt({ id, title, width, depth, accent, scene, box, labe
     return {
       shadow,
       hum: style.hum,
-      footsteps: id === 'calibration' || id === 'section' ? 'step_resilient' : 'step_hard',
+      footsteps: id === 'orientation' || id === 'calibration' || id === 'section' ? 'step_resilient' : 'step_hard',
       updateDoor(state) {
         stateLight.material.color.setHex(state === 'locked' ? 0xffbc68 : 0x7ef2bc);
       },

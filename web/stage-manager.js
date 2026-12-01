@@ -2,6 +2,7 @@ import { MapView } from './map-view.js?v=wide';
 import { VoxelMap } from './mapper.js?v=wide';
 
 const PROGRESS_KEY = 'reconlab.completed.v2';
+const ORIENTATION_KEY = 'reconlab.orientation.v1';
 
 export class StageManager {
   constructor({ canvas, controller, scan, sound, levels, sequence = [] }) {
@@ -19,6 +20,9 @@ export class StageManager {
         this.completed.add(id);
       }
     } catch { /* Storage is optional in embedded browsers. */ }
+    this.orientationCompleted = false;
+    try { this.orientationCompleted = localStorage.getItem(ORIENTATION_KEY) === 'true'; }
+    catch { /* Training can still be completed in memory. */ }
     this.current = null;
     this.loadGeneration = 0;
   }
@@ -55,6 +59,12 @@ export class StageManager {
   initializeStage(id, room) {
     const map = new VoxelMap(undefined, room.voxelSize);
     const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth);
+    if (room.tutorial) {
+      mapView.camera.position.set(2.65, 2.2, 3.7);
+      mapView.controls.target.set(0, 0.85, 0);
+      mapView.controls.update();
+      mapView.controls.saveState();
+    }
     this.current = { id, room, map, mapView };
     this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y);
     this.scan.attachStage(id, map, room, (range, timestamp) => mapView.markPoints(range, timestamp));
@@ -86,6 +96,13 @@ export class StageManager {
     try {
       localStorage.setItem(PROGRESS_KEY, JSON.stringify([...this.completed]));
     } catch { /* In-memory progress still works. */ }
+  }
+
+  completeOrientation(debug) {
+    if (debug || !this.current?.room.tutorial || this.current.room.doorState !== 'open') return;
+    this.orientationCompleted = true;
+    try { localStorage.setItem(ORIENTATION_KEY, 'true'); }
+    catch { /* The session still remembers completion. */ }
   }
 
   nextStage(progress) {

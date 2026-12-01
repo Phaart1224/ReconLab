@@ -10,6 +10,7 @@ const LOWER_TIME = 0.25;
 const INSPECT_TIME = 0.24;
 const WALL_RANGE = 0.65;
 const SCREEN_INTERVAL = 100;
+const HAND_MESHES = new Set(['Coat cuff fabric', 'Forearm sleeve', 'Glove TPU', 'Posed right glove', 'Webbing and seams']);
 const SCREENS = {
   ready: ['READY', '#81e2d7'],
   raising: ['STARTING', '#f2bd74'],
@@ -53,9 +54,10 @@ export class ScannerViewmodel {
       const display = scene.getObjectByName('Display');
       const led = scene.getObjectByName('Status_LED');
       if (!display?.isMesh || !led?.material?.emissive) throw new Error('RS-01 GLB is missing its screen or LED');
-      display.material.dispose();
+      this.standDisplayMaterial = display.material;
       display.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false });
       this.led = led.material;
+      this.asset = scene;
       this.rig.add(scene);
     }).catch((error) => {
       this.modelRequest = null;
@@ -64,10 +66,45 @@ export class ScannerViewmodel {
     return this.modelRequest;
   }
 
+  createPickupModel() {
+    if (!this.pickupBody) {
+      const body = this.asset.clone(true);
+      const hand = [];
+      let trim;
+      body.traverse(node => {
+        // GLTFLoader sanitizes Object3D names but preserves the source name in userData.
+        if (HAND_MESHES.has(node.userData.name)) hand.push(node);
+        if (node.userData.name === 'Safety ochre') trim = node;
+      });
+      hand.forEach(node => node.removeFromParent());
+      if (trim?.geometry.index) {
+        // The source asset puts the yellow glove tag and the scanner trim in one indexed mesh.
+        const geometry = trim.geometry.clone();
+        const position = geometry.getAttribute('position');
+        const indices = geometry.index.array;
+        const scannerTriangles = [];
+        for (let i = 0; i < indices.length; i += 3) {
+          const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+          if (Math.min(position.getY(a), position.getY(b), position.getY(c)) >= 0) scannerTriangles.push(a, b, c);
+        }
+        geometry.setIndex(scannerTriangles);
+        trim.geometry = geometry;
+      }
+      body.getObjectByName('Display').material = this.standDisplayMaterial;
+      const led = body.getObjectByName('Status_LED');
+      led.material = led.material.clone();
+      led.material.emissiveIntensity = 0;
+      body.traverse(mesh => { if (mesh.isMesh) mesh.userData.sharedEquipment = true; });
+      this.pickupBody = body;
+    }
+    return this.pickupBody.clone(true);
+  }
+
   reset() {
     this.scanRequested = false;
     this.inspecting = false;
     this.raise = 0;
+    this.equipProgress = 1;
     this.inspect = 0;
     this.retract = 0;
     this.elapsed = 0;
@@ -77,8 +114,10 @@ export class ScannerViewmodel {
   }
 
   get captureRequested() {
-    return this.scanRequested && !this.inspecting && this.inspect === 0 && this.raise === 1;
+    return this.scanRequested && !this.inspecting && this.inspect === 0 && this.raise === 1 && this.equipProgress === 1;
   }
+
+  equip() { this.equipProgress = 0; }
 
   status(scanState, failed) {
     if (failed) return 'error';
@@ -132,6 +171,7 @@ export class ScannerViewmodel {
       if (active && !reducedMotion) this.led.emissiveIntensity += 0.34 * this.signal;
     }
     this.raise = this.scanRequested ? Math.min(1, this.raise + dt / RAISE_TIME) : Math.max(0, this.raise - dt / LOWER_TIME);
+    this.equipProgress = reducedMotion ? 1 : Math.min(1, this.equipProgress + dt / RAISE_TIME);
     this.inspect = this.inspecting ? Math.min(1, this.inspect + dt / INSPECT_TIME) : Math.max(0, this.inspect - dt / INSPECT_TIME);
     this.retract = THREE.MathUtils.damp(this.retract, 1 - this.wallDistance(controller.camera, controller.colliders) / WALL_RANGE, 16, dt);
 
@@ -153,6 +193,7 @@ export class ScannerViewmodel {
     this.rig.position.copy(HIP).lerp(INSPECT, inspected);
     this.rig.position.x += Math.sin(phase) * 0.009 * walk - this.sway.x * 0.28 * normal;
     this.rig.position.y += Math.sin(phase * 2) * 0.006 * walk + idle + 0.034 * raised * normal - 0.072 * tuck;
+    this.rig.position.y -= 0.48 * (1 - smoothstep(this.equipProgress, 0, 1));
     this.rig.position.z += -0.038 * raised * normal + 0.16 * tuck;
     this.rig.rotation.set(
       lerp(0.05 - 0.12 * raised, -0.03, inspected) - 0.23 * tuck + this.sway.y * normal,

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { sectionPuzzle } from './section-puzzle.js?v=wide';
-import { createLabArt } from './lab-art.js?v=wall-trim';
+import { createLabArt } from './lab-art.js?v=p2';
 import { VOXEL_SIZE } from './config.js';
-import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=wide';
+import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=p2';
 import { voxelKey } from './mapper.js?v=wide';
+import { orientationPuzzle } from './orientation.js';
 
 export const labs = [
   { id: 'calibration', title: 'Calibration Room', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
@@ -13,8 +14,8 @@ export const labs = [
   { id: 'section', title: 'Section Lab', width: 16, depth: 14, startZ: 3, accent: 0x88739d },
 ];
 
-export function createLab({ id, title, width, depth, startZ, accent }) {
-  const voxelSize = id === 'calibration' ? 0.04 : VOXEL_SIZE;
+export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
+  const voxelSize = id === 'calibration' || id === 'orientation' ? 0.04 : VOXEL_SIZE;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x202c34);
   const colliders = [];
@@ -99,7 +100,8 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
     }
   }
   const puzzleStart = scene.children.length;
-  const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label, front)
+  const puzzle = id === 'orientation' ? orientationPuzzle({ box, relief, label, scene, front, pickup })
+    : id === 'calibration' ? calibrationPuzzle(box, relief, label, front)
     : id === 'dark' ? darkPuzzle(box, relief, label)
     : id === 'perspective' ? perspectivePuzzle(box)
     : id === 'occlusion' ? occlusionPuzzle(box, label)
@@ -120,7 +122,7 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
   const hits = [];
   const forward = new THREE.Vector3();
   const clues = puzzle.clues;
-  const { evidenceHeight } = puzzle;
+  const { evidenceHeight, isMovingPoint, tutorial } = puzzle;
   const observed = new Set();
   const isClue = (x, y, z) => (!evidenceHeight || evidenceHeight(y)) && clues.some(clue => clue.contains(x, y, z));
   const spawn = id === 'perspective'
@@ -139,6 +141,7 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
     topViewer: !!puzzle.topViewWidth,
     topViewWidth: puzzle.topViewWidth,
     liveScan: !!puzzle.liveScan,
+    tutorial,
     verifyProjection: !!puzzle.verifyProjection,
     sectionLayers: puzzle.sectionLayers,
     traceSection(id, x, z) {
@@ -169,8 +172,9 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
     },
     use(target) {
       if (!puzzle.use || this.doorState !== 'locked') return '장치가 대기 중입니다.';
+      if (puzzle.canInteract && !puzzle.canInteract(target)) return '장치가 대기 중입니다.';
       const message = puzzle.use(target, this.observed);
-      if (!message) this.doorState = 'unlocked';
+      if (!message && !puzzle.isSolved) this.doorState = 'unlocked';
       return message;
     },
     resetObservations() {
@@ -188,6 +192,7 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
       for (let i=0;i<count;i++) {
         const offset=i*3, x=positions[offset], y=positions[offset+1], z=positions[offset+2];
         if (Math.abs(z-front)<0.065 && y>=-0.001 && y<=2.401 && Math.abs(x-doorX)<0.755) continue;
+        if (isMovingPoint?.(x, y, z)) continue;
         let clueSurface = false;
         if (observed.size < clues.length && (!evidenceHeight || evidenceHeight(y))) {
           for (const clue of clues) {
@@ -216,14 +221,18 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
     target(camera, digital, live = false) {
       if (this.doorState !== 'locked' || (this.liveScan && !live) || (digital && !this.digitalOnly && !this.observed)) return null;
       ray.set(camera.position, camera.getWorldDirection(forward));
-      if (ray.intersectObjects(targets, false, hits).length === 0) return null;
+      const lookThroughGroups = !!tutorial;
+      if (ray.intersectObjects(targets, lookThroughGroups, hits).length === 0) return null;
       hits.length = 0;
       // A nearby control still needs an unobstructed line of sight.
-      const hit = ray.intersectObjects(scene.children, false, hits)[0]?.object;
+      const hit = ray.intersectObjects(scene.children, lookThroughGroups, hits)[0]?.object;
       hits.length = 0;
       if (!hit) return null;
       if (hit === keypad || hit === screen || hit.userData.keypad) return 'keypad';
-      if (hit.userData.puzzleAction) return hit.userData.puzzleAction;
+      let actionable = hit;
+      while (lookThroughGroups && actionable !== scene && !actionable.userData.puzzleAction) actionable = actionable.parent;
+      const action = actionable.userData.puzzleAction;
+      if (action) return !puzzle.canInteract || puzzle.canInteract(action) ? action : null;
       const switchId = hit.userData.switchId;
       return observed.has(switchId) && !puzzle?.switched?.has(switchId) ? switchId : null;
     },
@@ -243,6 +252,10 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
       return '';
     },
     advance(dt,player) {
+      if (this.doorState === 'locked' && puzzle.advance) {
+        puzzle.advance(dt, player);
+        if (puzzle.isSolved()) this.doorState = 'unlocked';
+      }
       if (this.doorState === 'unlocked') {
         this.doorState = 'opening';
         art.updateDoor('opening');
@@ -260,12 +273,12 @@ export function createLab({ id, title, width, depth, startZ, accent }) {
     dispose() {
       const geometries = new Set();
       const usedMaterials = new Set(materials.values());
-      for (const object of scene.children) {
-        if (!object.isMesh) continue;
+      scene.traverse(object => {
+        if (!object.isMesh || object.userData.sharedEquipment) return;
         if (object.isInstancedMesh) object.dispose();
         geometries.add(object.geometry);
         usedMaterials.add(object.material);
-      }
+      });
       for (const geometry of geometries) geometry.dispose();
       for (const material of usedMaterials) material.dispose();
       for (const tex of textures) tex.dispose();

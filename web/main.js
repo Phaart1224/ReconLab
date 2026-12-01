@@ -9,14 +9,15 @@ import { MOVE_KEYS, WalkingController } from './controller.js?v=p1';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=p1';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=wide';
-import { ScannerViewmodel } from './scanner-viewmodel.js?v=p1';
+import { ScannerViewmodel } from './scanner-viewmodel.js?v=p2';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=p1';
-import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=beam';
+import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=wide';
-import { StageManager } from './stage-manager.js?v=p1';
+import { createLab, labs } from './labs.js?v=p2';
+import { ORIENTATION } from './orientation.js';
+import { StageManager } from './stage-manager.js?v=p2';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -28,6 +29,7 @@ const newGameButton = document.getElementById('new-game');
 const continueButton = document.getElementById('continue-game');
 const stageChoice = document.getElementById('stage-choice');
 const stageEnter = document.getElementById('stage-enter');
+const trainingEntry = document.getElementById('training-entry');
 const titleSettings = document.getElementById('title-settings');
 const campaignStatus = document.getElementById('campaign-status');
 const newGameDialog = document.getElementById('new-game-dialog');
@@ -124,6 +126,7 @@ let finished = false;
 let directoryOpen = false;
 let selectedStage;
 let objectiveUntil = 0;
+let orientationFromCampaign = false;
 const controller = new WalkingController(displayCamera, [], { x: 0, z: 0, yaw: 0 });
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -146,7 +149,7 @@ function audioFailed(error) {
 }
 try {
   sound = new Sound();
-  sound.load(['step_hard', 'move', 'step_resilient', 'scan_start', 'scan_clue', 'solved', 'denied', 'door_slide', 'door_latch']).catch((error) => {
+  sound.load(['step_hard', 'move', 'select', 'step_resilient', 'scan_start', 'scan_clue', 'solved', 'denied', 'door_slide', 'door_latch']).catch((error) => {
     if (sound.buffers.step_hard) console.warn('Scanner audio unavailable:', error);
     else audioFailed(error);
   });
@@ -155,12 +158,21 @@ try {
 }
 
 const campaign = ['calibration', 'dark', 'occlusion', 'perspective', 'section'];
+const labEntries = [ORIENTATION, ...labs];
 const stages = new StageManager({
   canvas, controller, scan, sound,
   sequence: campaign,
   levels: {
-    ...Object.fromEntries(labs.map(lab => [lab.id, async () => {
-      const room = createLab(lab);
+    ...Object.fromEntries(labEntries.map(lab => [lab.id, async () => {
+      let pickup;
+      if (lab === ORIENTATION) {
+        try {
+          await scanner.load();
+          pickup = scanner.createPickupModel();
+        } catch (error) { console.warn('Training scanner model unavailable:', error); }
+      }
+      const room = createLab(lab, pickup);
+      if (lab === ORIENTATION && !pickup) room.warnings.push('RS-01 받침대에 임시 장비 표시를 사용합니다.');
       await applyLabEnvironment(renderer, room);
       return room;
     }])),
@@ -177,6 +189,7 @@ const stages = new StageManager({
 });
 
 const levelDescriptions = {
+  orientation: '장비를 받아 이동, 공간 복원, 복원 기록 관찰과 장치 조작을 익힙니다.',
   calibration: '보정 장비를 양쪽에서 관측하고 스캔 기록을 확인합니다.',
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
   occlusion: '가림막 너머의 작업대와 바닥 회로를 관측합니다.',
@@ -185,8 +198,9 @@ const levelDescriptions = {
 };
 const stageButtons = new Map();
 const stageNumber = id => String(campaign.indexOf(id) + 1).padStart(2, '0');
-const canEnterStage = id => debugStages || stages.completed.has(id) || id === stages.continueId;
-for (const lab of labs) {
+const canEnterStage = id => id === ORIENTATION.id || debugStages || stages.completed.has(id)
+  || ((stages.orientationCompleted || stages.completed.size > 0) && id === stages.continueId);
+for (const lab of labEntries) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.stage = lab.id;
@@ -207,13 +221,14 @@ for (const lab of labs) {
 }
 
 function updateStageDirectory() {
-  selectedStage ??= stages.continueId;
+  selectedStage ??= canEnterStage(stages.continueId) ? stages.continueId : ORIENTATION.id;
   for (const [id, { button, status }] of stageButtons) {
     button.disabled = !canEnterStage(id);
     button.setAttribute('aria-pressed', String(id === selectedStage));
-    status.textContent = stages.completed.has(id) ? '완료' : button.disabled ? '잠김' : '';
+    const completed = id === ORIENTATION.id ? stages.orientationCompleted : stages.completed.has(id);
+    status.textContent = completed ? '완료' : button.disabled ? '잠김' : '';
   }
-  const lab = labs.find(item => item.id === selectedStage);
+  const lab = labEntries.find(item => item.id === selectedStage);
   document.getElementById('stage-number').textContent = 'LAB ' + stageNumber(lab.id);
   document.getElementById('stage-name').textContent = lab.title;
   document.getElementById('stage-description').textContent = levelDescriptions[lab.id];
@@ -284,6 +299,8 @@ terminal.addEventListener('close', () => {
 const isLocked = () => document.pointerLockElement === canvas;
 const isPlaying = () => session.mode === SessionMode.PLAY && isLocked() && !document.hidden;
 const isViewing = () => finished || session.mode === SessionMode.VIEWER;
+const hasEquipment = (room = stages.current?.room) => room?.tutorial?.equipped !== false;
+const canViewRoom = room => !!room && !room.liveScan && (!room.tutorial || (room.observed && room.tutorial.sawDigital));
 
 function updateScanHud() {
   const stage = stages.current;
@@ -321,6 +338,7 @@ function updateInterface() {
   newGameButton.disabled = loading || error;
   continueButton.disabled = loading || error || stages.completed.size === 0 || stages.campaignComplete;
   stageChoice.disabled = loading || error;
+  trainingEntry.disabled = loading || error;
   titleSettings.disabled = loading;
   document.getElementById('menu-load-retry').hidden = !error;
   campaignStatus.hidden = !stages.campaignComplete;
@@ -378,11 +396,12 @@ function updateInterface() {
   missionTitle.hidden = viewing || !name;
   startButton.textContent = error ? '다시 불러오기' : (paused ? '계속 걷기' : '걷기 시작');
   startButton.disabled = loading;
-  mapOpen.hidden = !(paused || (ready && fixture)) || !!room?.liveScan;
-  mapOpen.disabled = !session.canStart || !!room?.liveScan;
+  mapOpen.hidden = !(paused || (ready && fixture)) || !canViewRoom(room);
+  mapOpen.disabled = !session.canStart || !canViewRoom(room);
   document.getElementById('return-title').hidden = !!fixture;
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
   if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
+  if (viewing && room?.tutorial && !finished) objective.textContent = room.tutorial.viewerInstruction();
   if (viewing && room?.topViewer && !finished) objective.textContent = room.instruction(hint);
   if (viewing && !finished && room?.orthographicViewer) {
     objective.textContent = room.observed && hint === 0
@@ -404,7 +423,7 @@ function suspendPlay() {
 function openViewer() {
   if (!session.canStart && !isPlaying()) return;
   const stage = stages.current;
-  if (stage.room.liveScan) return;
+  if (!canViewRoom(stage?.room)) return;
   stage.mapView.viewerDirty = true;
   if (latestPreviewFrame) preview.update(latestPreviewFrame);
   session.openViewer();
@@ -419,6 +438,9 @@ function openViewer() {
 
 function closeViewer() {
   if (finished || !isViewing()) return;
+  trainingDrag = null;
+  const room = stages.current?.room;
+  if (room?.tutorial && canViewRoom(room)) room.tutorial.returnFromViewer();
   session.closeViewer();
   updateInterface();
   startButton.focus({ preventScroll: true });
@@ -428,6 +450,7 @@ function resetMap() {
   scan.reset();
   scanner.reset();
   stages.current?.room.resetObservations?.();
+  if (stages.current?.room.tutorial) session.worldMode = WorldMode.REALITY;
   stages.current?.mapView.setSection(null);
   if (stages.current?.room.sectionLayers) sectionSelect.value = '';
   stages.current?.mapView.reset();
@@ -437,7 +460,7 @@ function resetMap() {
 }
 
 function toggleScan() {
-  if (!isPlaying()) return;
+  if (!isPlaying() || !hasEquipment()) return;
   captureFailed = false;
   scanner.scanRequested = !scanner.scanRequested;
   if (!scanner.scanRequested) pauseCapture();
@@ -450,6 +473,7 @@ function pauseCapture() {
 }
 
 function toggleInspect() {
+  if (!hasEquipment()) return;
   scanner.inspecting = !scanner.inspecting;
   if (scanner.inspecting) pauseCapture();
   updateScanHud();
@@ -538,22 +562,39 @@ function enterStage(id, afterConfirmation = false) {
   }
 }
 
+function startNewCampaign(skipTraining = false) {
+  if (!debugStages && stages.completed.size) stages.resetProgress();
+  orientationFromCampaign = !skipTraining;
+  enterStage(skipTraining ? campaign[0] : ORIENTATION.id, true);
+}
+
 newGameButton.addEventListener('click', () => {
-  if (!debugStages && stages.completed.size) {
-    menuClick();
-    newGameDialog.showModal();
-  } else enterStage(campaign[0]);
+  const restoring = !debugStages && stages.completed.size > 0;
+  if (!restoring && !stages.orientationCompleted) {
+    startNewCampaign();
+    return;
+  }
+  const detail = document.getElementById('new-game-detail');
+  detail.textContent = restoring ? '현재 캠페인의 실험실 완료 기록이 초기화됩니다.' : '완료한 훈련을 다시 하거나 첫 실험실로 바로 입장할 수 있습니다.';
+  newGameDialog.querySelector('[value="skip"]').hidden = !stages.orientationCompleted;
+  newGameDialog.querySelector('[value="new"]').textContent = stages.orientationCompleted ? '훈련부터 시작' : '새 게임';
+  menuClick();
+  newGameDialog.showModal();
 });
 newGameDialog.querySelector('form').addEventListener('submit', (event) => {
-  if (event.submitter?.value !== 'new') return;
+  const choice = event.submitter?.value;
+  if (choice !== 'new' && !(choice === 'skip' && stages.orientationCompleted)) return;
   event.preventDefault();
   newGameDialog.close();
-  stages.resetProgress();
-  enterStage(campaign[0], true);
+  startNewCampaign(choice === 'skip');
+});
+trainingEntry.addEventListener('click', () => {
+  orientationFromCampaign = false;
+  enterStage(ORIENTATION.id);
 });
 continueButton.addEventListener('click', () => enterStage(stages.continueId));
 stageChoice.addEventListener('click', () => {
-  selectedStage = stages.continueId;
+  selectedStage = canEnterStage(stages.continueId) ? stages.continueId : ORIENTATION.id;
   directoryOpen = true;
   menuClick();
   updateInterface();
@@ -567,7 +608,9 @@ function closeStageDirectory() {
 }
 document.getElementById('stage-back').addEventListener('click', closeStageDirectory);
 stageEnter.addEventListener('click', () => {
-  if (canEnterStage(selectedStage)) enterStage(selectedStage);
+  if (!canEnterStage(selectedStage)) return;
+  orientationFromCampaign = false;
+  enterStage(selectedStage);
 });
 for (const [id, dialog] of [['title-settings', settingsDialog], ['pause-settings', settingsDialog], ['controls-open', controlsDialog]]) {
   document.getElementById(id).addEventListener('click', () => {
@@ -576,15 +619,47 @@ for (const [id, dialog] of [['title-settings', settingsDialog], ['pause-settings
   });
 }
 document.getElementById('return-title').addEventListener('click', () => {
+  orientationFromCampaign = false;
   menuClick();
   void loadRoom(false, campaign[0], false, SessionMode.MENU);
 });
 document.getElementById('menu-load-retry').addEventListener('click', () => location.reload());
 
 let tracePointer;
+let trainingDrag;
 canvas.addEventListener('pointerdown', event => {
   tracePointer = [event.clientX, event.clientY];
+  const stage = stages.current;
+  if (!event.isTrusted || event.button !== 0 || !isViewing() || !stage?.room.tutorial || !canViewRoom(stage.room)) return;
+  const controls = stage.mapView.controls;
+  trainingDrag = {
+    stage, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+    azimuth: controls.getAzimuthalAngle(), polar: controls.getPolarAngle(),
+  };
 });
+canvas.addEventListener('pointerup', event => {
+  const drag = trainingDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  trainingDrag = null;
+  if (!event.isTrusted || !isViewing() || stages.current !== drag.stage || !canViewRoom(drag.stage.room)
+    || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+  const controls = drag.stage.mapView.controls;
+  if (Math.abs(controls.getAzimuthalAngle() - drag.azimuth) + Math.abs(controls.getPolarAngle() - drag.polar) < 0.025) return;
+  drag.stage.room.tutorial.recordOrbit();
+  updateInterface();
+});
+canvas.addEventListener('pointercancel', () => { trainingDrag = null; });
+canvas.addEventListener('wheel', event => {
+  const stage = stages.current;
+  if (!event.isTrusted || !event.deltaY || !isViewing() || !stage?.room.tutorial || !canViewRoom(stage.room)) return;
+  const distance = stage.mapView.controls.getDistance();
+  requestAnimationFrame(() => {
+    if (stages.current !== stage || !isViewing() || !canViewRoom(stage.room)
+      || Math.abs(stage.mapView.controls.getDistance() - distance) < 0.001) return;
+    stage.room.tutorial.recordZoom();
+    updateInterface();
+  });
+}, { capture: true, passive: true });
 canvas.addEventListener('click', event => {
   if (isViewing()) {
     const stage = stages.current;
@@ -663,7 +738,7 @@ window.addEventListener('keydown', (event) => {
   }
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();
   const lab = stages.current?.room;
-  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && (lab?.orthographicViewer || lab?.topViewer) && !finished))) {
+  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && (lab?.tutorial || lab?.orthographicViewer || lab?.topViewer) && !finished))) {
     hint = (hint + 1) % (lab?.topViewer ? 4 : lab?.orthographicViewer ? 3 : 2);
     objectiveUntil = performance.now() + 10000;
     updateInterface();
@@ -697,7 +772,15 @@ window.addEventListener('keydown', (event) => {
         : lab.use(target);
       puzzleFeedback = message;
       feedbackUntil = performance.now() + 1800;
-      sound?.play(message ? 'denied' : lab.doorState === 'unlocked' ? 'solved' : 'scan_clue');
+      if (!message && target === 'training-pickup') {
+        scanner.equip();
+        renderer.shadowMap.needsUpdate = true;
+        sound?.play('select');
+      } else if (!message && target === 'training-dial') {
+        sound?.play('select');
+      } else {
+        sound?.play(message ? 'denied' : lab.doorState === 'unlocked' ? 'solved' : 'scan_clue');
+      }
     }
 
   } else if (MOVE_KEYS.has(event.code)) {
@@ -713,7 +796,9 @@ window.addEventListener('keydown', (event) => {
   } else if (event.code === 'KeyF' && !event.repeat) {
     toggleInspect();
   } else if (event.code === 'KeyQ' && !event.repeat && !lab?.digitalOnly) {
+    if (lab?.tutorial && !lab.observed) return;
     session.toggleWorld();
+    lab?.tutorial?.setDigital(session.worldMode === WorldMode.DIGITAL);
     updateInterface();
   }
 });
@@ -731,6 +816,7 @@ document.addEventListener('visibilitychange', () => {
 async function loadRoom(restart = false, id = fixture ?? stages.continueId, next = false, arrival = SessionMode.READY) {
   finished = false;
   directoryOpen = false;
+  trainingDrag = null;
   hint = 0;
   feedbackUntil = 0;
   sectionSelect.replaceChildren();
@@ -810,10 +896,16 @@ async function exitLab(stage) {
   session.beginLoading();
   suspendPlay();
   fade.classList.add('active');
-  stages.completeStage(debugStages);
+  if (stage.room.tutorial) stages.completeOrientation(debugStages);
+  else stages.completeStage(debugStages);
   updateInterface();
   await new Promise(resolve => setTimeout(resolve, 210));
-  if (stage.id === campaign.at(-1) || !campaign.includes(stage.id)) {
+  if (stage.room.tutorial) {
+    const continueCampaign = orientationFromCampaign;
+    orientationFromCampaign = false;
+    await loadRoom(false, campaign[0], false, continueCampaign ? SessionMode.READY : SessionMode.MENU);
+    if (session.mode !== SessionMode.ERROR) startStatus.textContent = '훈련을 완료했습니다.';
+  } else if (stage.id === campaign.at(-1) || !campaign.includes(stage.id)) {
     finished = true;
     endingTitle.textContent = campaign.includes(stage.id) ? '시설 탈출 완료 · 마지막 복원 기록' : '실험실 완료 · 마지막 복원 기록';
     objective.textContent = '';
@@ -827,12 +919,13 @@ async function exitLab(stage) {
 
 function updatePlayHud(room, target, time) {
   const action = target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
-    : target !== null ? '패널 선택' : '';
+    : target === 'training-pickup' ? 'RS-01 획득' : target === 'training-dial' ? '다이얼 회전'
+      : target !== null ? '패널 선택' : '';
   if (interactionLabel.textContent !== action) interactionLabel.textContent = action;
   if (interaction.hidden !== !action) interaction.hidden = !action;
   const instruction = room.instruction(hint);
   const feedback = puzzleFeedback && time < feedbackUntil;
-  const showObjective = debugStages || !!feedback || time < objectiveUntil || room.doorState !== 'locked';
+  const showObjective = !!room.tutorial || debugStages || !!feedback || time < objectiveUntil || room.doorState !== 'locked';
   const signal = room.liveScan ? instruction.match(/^신호 (\S+)/)?.[0] ?? '' : '';
   if (liveSignal.textContent !== signal) liveSignal.textContent = signal;
   if (liveSignal.hidden !== !signal) liveSignal.hidden = !signal;
@@ -875,7 +968,10 @@ renderer.setAnimationLoop((time) => {
       const priorDoor = room.doorState;
       if (room.advance(dt, controller.root)) { void exitLab(stage); return; }
       if (priorDoor !== room.doorState) {
-        if (room.doorState === 'opening') sound?.play('door_slide', room.doorPosition);
+        if (room.doorState === 'opening') {
+          if (room.tutorial) sound?.play('solved');
+          sound?.play('door_slide', room.doorPosition);
+        }
         if (room.doorState === 'open') sound?.play('door_latch', room.doorPosition);
       }
       const target = room.target(displayCamera, session.worldMode === WorldMode.DIGITAL, scan.state === 'scanning');
@@ -890,14 +986,16 @@ renderer.setAnimationLoop((time) => {
     }
     sound?.setListener(displayCamera.position, displayCamera.quaternion);
     if (stepped) sound?.play(stage.room.art?.footsteps ?? 'step_hard', controller.root, FOOTSTEP_VOLUME);
-    scanner.update(dt, controller, reducedMotion);
-    if (scanner.captureRequested && scan.state !== 'scanning') {
-      scan.start();
-      sound?.play('scan_start');
-      reticle.classList.add('scanning');
-      updateScanHud();
+    if (hasEquipment(stage.room)) {
+      scanner.update(dt, controller, reducedMotion);
+      if (scanner.captureRequested && scan.state !== 'scanning') {
+        scan.start();
+        sound?.play('scan_start');
+        reticle.classList.add('scanning');
+        updateScanHud();
+      }
+      if (scan.state === 'scanning') captureFrame(stage);
     }
-    if (scan.state === 'scanning') captureFrame(stage);
   }
   if (stage.room.liveScan && playing && scan.state === 'scanning') {
     liveScan ??= new LiveScan();
@@ -908,7 +1006,7 @@ renderer.setAnimationLoop((time) => {
     stage.mapView.render(renderer, displayCamera, time, reducedMotion);
   }
   else renderer.render(stage.room.scene, displayCamera);
-  if (playing) {
+  if (playing && hasEquipment(stage.room)) {
     scanner.updateScreen(time, { stageId: stage.id, clueCount: stage.room.clueCount, clueTotal: stage.room.clueTotal,
       status: scanner.status(scan.state, captureFailed), points: stage.map.size, diagnostics: debugStages });
     scanner.render(renderer);

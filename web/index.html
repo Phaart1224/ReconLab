@@ -64,6 +64,7 @@
           <button id="new-game" class="primary-action" type="button" disabled>새 게임</button>
           <button id="continue-game" type="button" disabled>계속하기</button>
           <button id="stage-choice" type="button" disabled>실험실 선택</button>
+          <button id="training-entry" type="button" disabled>훈련</button>
           <button id="title-settings" type="button" disabled>설정</button>
           <button id="menu-load-retry" type="button" hidden>다시 불러오기</button>
         </nav>
@@ -127,10 +128,11 @@
     </dialog>
     <dialog id="new-game-dialog" class="game-dialog" aria-labelledby="new-game-title">
       <h2 id="new-game-title">새 게임을 시작할까요?</h2>
-      <p>현재 캠페인의 실험실 완료 기록이 초기화됩니다.</p>
+      <p id="new-game-detail">현재 캠페인의 실험실 완료 기록이 초기화됩니다.</p>
       <form method="dialog" class="walk-actions">
         <button class="text-button" value="cancel" autofocus>취소</button>
         <button class="action-button" value="new">새 게임</button>
+        <button class="action-button" value="skip" hidden>훈련 건너뛰기</button>
       </form>
     </dialog>
     <dialog id="terminal">
@@ -168,7 +170,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=p1').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=p2').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>

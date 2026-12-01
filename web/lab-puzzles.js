@@ -2,7 +2,7 @@ function clue(id, count, contains) {
   return { id, count, contains, voxels: new Set() };
 }
 
-export function calibrationPuzzle(box, relief, label, wallZ) {
+export function calibrationPuzzle(box, relief, label, wallZ, { panelStart = 1.45, spacing = 0.84, panelWidth = 0.76 } = {}) {
   let reviewed = false;
   box(0, 0.7, 0, 1.1, 1.4, 1.1, 0x42595f, true);
   const y = 1.02;
@@ -15,12 +15,12 @@ export function calibrationPuzzle(box, relief, label, wallZ) {
   label('REAR', 0, 0.61, -0.552, 0.4, 0.12).rotation.y = Math.PI;
   const links = ['△ → ○', '○ → △', '○ → ○'];
   for (const [i, text] of links.entries()) {
-    const x = 1.45 + i * 0.84;
-    const panel = box(x, 1.35, wallZ + 0.20, 0.76, 0.53, 0.2, 0x31474d, true);
-    const face = label(text, x, 1.35, wallZ + 0.305, 0.66, 0.23, 89);
+    const x = panelStart + i * spacing;
+    const panel = box(x, 1.35, wallZ + 0.20, panelWidth, 0.53, 0.2, 0x31474d, true);
+    const face = label(text, x, 1.35, wallZ + 0.305, panelWidth - 0.1, 0.23, 89);
     panel.userData.puzzleAction = face.userData.puzzleAction = 'route-' + i;
   }
-  label('FRONT  TO  REAR', 2.29, 1.82, wallZ + 0.10, 2.4, 0.22);
+  label('FRONT  TO  REAR', panelStart + spacing, 1.82, wallZ + 0.10, spacing * 2 + panelWidth - 0.04, 0.22);
   return {
     clues: [
       clue('front', 30, (x, height, z) => Math.abs(z - front) < 0.012 && Math.hypot(x, height - y) <= radius + 0.002),
