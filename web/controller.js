@@ -23,6 +23,7 @@ export class WalkingController {
     this.maximumFeetHeight = ceiling - PLAYER_HEIGHT;
     this.velocityChange = new Vector3();
     this.keys = new Set();
+    this.sensitivity = MOUSE_SENSITIVITY;
     this.bobEnabled = true;
     this.bobWeight = 0;
     this.stride = 0;
@@ -30,8 +31,8 @@ export class WalkingController {
   }
 
   look(dx, dy) {
-    this.yaw -= dx * MOUSE_SENSITIVITY;
-    this.pitch = MathUtils.clamp(this.pitch - dy * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT);
+    this.yaw -= dx * this.sensitivity;
+    this.pitch = MathUtils.clamp(this.pitch - dy * this.sensitivity, -PITCH_LIMIT, PITCH_LIMIT);
   }
 
   stop() {

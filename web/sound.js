@@ -30,6 +30,7 @@ export class Sound {
     this.roles = {};
     this.buffers = {};
     this.muted = false;
+    this.volume = 1;
     this.time = 0;           // simulation time, set by main.js
     this.log = null;         // an array here records every play() call (used by tests)
     if (scene) this.setScene(scene);
@@ -107,8 +108,13 @@ export class Sound {
   }
 
   toggleMute() {
-    this.muted = !this.muted;
-    this.listener.setMasterVolume(this.muted ? 0 : 1);
+    this.setVolume(this.volume, !this.muted);
+  }
+
+  setVolume(volume, muted = this.muted) {
+    this.volume = volume;
+    this.muted = muted;
+    this.listener.setMasterVolume(muted ? 0 : volume);
     if (this.muted) for (const v of this.voices) if (v.isPlaying) v.stop();
   }
 }

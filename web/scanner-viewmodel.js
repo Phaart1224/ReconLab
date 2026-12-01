@@ -161,10 +161,10 @@ export class ScannerViewmodel {
     );
   }
 
-  updateScreen(now, { stageId, status, points, clueCount, clueTotal }) {
+  updateScreen(now, { stageId, status, points, clueCount, clueTotal, diagnostics = false }) {
     const stage = stageId.replaceAll('-', ' ').toUpperCase();
     const changed = status !== this.screenStatus || stage !== this.screenStage || clueCount !== this.screenClues;
-    if (!this.led || (!changed && (points === this.screenPoints || now < this.nextRedraw))) return;
+    if (!this.led || (!changed && (!diagnostics || points === this.screenPoints || now < this.nextRedraw))) return;
     this.screenStatus = status;
     this.screenStage = stage;
     this.screenClues = clueCount;
@@ -191,12 +191,17 @@ export class ScannerViewmodel {
     ctx.fillText(label, 63, 131, 420);
     ctx.fillStyle = '#99b5bd';
     ctx.font = '600 23px monospace';
-    ctx.fillText(clueTotal ? `${stageId === 'calibration' ? 'CALIBRATION' : 'CLUE'} ${clueCount}/${clueTotal}   POINTS` : 'POINTS', 22, 219);
-    ctx.fillStyle = '#e2f1f2';
-    ctx.font = '700 32px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(this.countFormat.format(points), 490, 222);
-    ctx.textAlign = 'left';
+    if (diagnostics) {
+      ctx.fillText(clueTotal ? `${stageId === 'calibration' ? 'CALIBRATION' : 'CLUE'} ${clueCount}/${clueTotal}   POINTS` : 'POINTS', 22, 219);
+      ctx.fillStyle = '#e2f1f2';
+      ctx.font = '700 32px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(this.countFormat.format(points), 490, 222);
+      ctx.textAlign = 'left';
+    } else {
+      const record = clueTotal && clueCount === clueTotal ? 'RECORD ACQUIRED' : 'LOCAL RECORD';
+      ctx.fillText(stageId === 'dark' ? 'LIVE SCAN' : record, 22, 219);
+    }
     this.texture.needsUpdate = true;
     this.led.color.set(color);
     this.led.emissive.set(color);

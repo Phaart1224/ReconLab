@@ -1,6 +1,7 @@
 export const SessionMode = {
   LOADING: 'loading',
   MENU: 'menu',
+  READY: 'ready',
   PLAY: 'play',
   TERMINAL: 'terminal',
   PAUSE: 'pause',
@@ -19,11 +20,11 @@ export class GameSession {
   viewerReturnMode = SessionMode.MENU;
 
   get canStart() {
-    return this.mode === SessionMode.MENU || this.mode === SessionMode.PAUSE;
+    return this.mode === SessionMode.MENU || this.mode === SessionMode.READY || this.mode === SessionMode.PAUSE;
   }
 
-  restart(digitalOnly = false) {
-    this.mode = SessionMode.MENU;
+  restart(digitalOnly = false, mode = SessionMode.MENU) {
+    this.mode = mode;
     this.worldMode = digitalOnly ? WorldMode.DIGITAL : WorldMode.REALITY;
   }
 
@@ -46,7 +47,7 @@ export class GameSession {
   }
 
   openViewer() {
-    this.viewerReturnMode = this.mode === SessionMode.MENU ? SessionMode.MENU : SessionMode.PAUSE;
+    this.viewerReturnMode = this.canStart ? this.mode : SessionMode.PAUSE;
     this.mode = SessionMode.VIEWER;
   }
 
