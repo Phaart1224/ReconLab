@@ -48,31 +48,53 @@ export function calibrationPuzzle(box, relief, label, wallZ, { panelStart = 1.45
 }
 
 export function darkPuzzle(box, relief, label) {
-  let signal = '○';
+  const start = '○';
+  const target = '◇';
+  let current = start;
+  const switched = new Set();
+  const signalRouting = {
+    get current() { return current; },
+    target,
+    get deadEnd() { return current === '×'; },
+    get reachedTarget() { return current === target; },
+    get canReset() { return current !== start && !this.reachedTarget; },
+  };
   const wall = 0x536773;
   // Keep 1.6 m openings at the outer ends so both faces of the partitions are reachable.
   box(-2.2, 1.35, -1.2, 0.2, 2.7, 4.4, wall, true);
   box(-0.6, 1.35, 1, 3.2, 2.7, 0.2, wall, true);
   box(1.6, 1.35, 1.15, 0.2, 2.7, 4.5, wall, true);
+  box(-2.2, 0.14, -1.2, 0.29, 0.28, 4.4, 0x344853, true);
+  box(1.6, 2.49, 1.15, 0.29, 0.32, 4.5, 0x6b828b);
+
+  box(-0.35, 0.9, 2.45, 1.02, 1.8, 0.38, 0x36565b, true);
+  label('SIGNAL SOURCE', -0.35, 1.62, 2.645, 0.88, 0.19);
+  label('START  ○    TARGET  ◇', -0.35, 1.39, 2.645, 0.88, 0.18);
+  for (const x of [-2.52, 2.11]) {
+    for (const z of [2.6, 3.45, 4.3, 5.15]) box(x, 0.012, z, 0.10, 0.021, 0.44, 0xe6b968);
+  }
 
   const y = 1.2;
   const controls = [
+    { x: 1.75, z: 2.35, turn: Math.PI / 2, color: 0x9d89ea, shape: 'three', input: '○', output: '□' },
+    { x: -1.52, z: 1.15, turn: 0, color: 0xc4a971, shape: 'circle', input: '○', output: '＋' },
     { x: -2.35, z: -2, turn: -Math.PI / 2, color: 0x68bee8, shape: 'one', input: '□', output: '△' },
     { x: -0.52, z: 0.85, turn: Math.PI, color: 0xf2a451, shape: 'two', input: '△', output: '◇' },
-    { x: 1.75, z: 2.35, turn: Math.PI / 2, color: 0x9d89ea, shape: 'three', input: '○', output: '□' },
+    { x: -6.86, z: -3.65, turn: Math.PI / 2, color: 0xbe7865, shape: 'triangle', input: '＋', output: '×' },
   ];
   const clues = controls.map(({ x, z, turn, color, shape, input, output }, index) => {
+    const id = index + 1;
     const nx = Math.round(Math.sin(turn));
     const nz = Math.round(Math.cos(turn));
-    const route = label(input + ' → ' + output, x + nx * 0.041, y + 0.30, z + nz * 0.041, 0.68, 0.21, 98);
+    const route = label(`R${id}   ${input} → ${output}`, x + nx * 0.041, y + 0.30, z + nz * 0.041, 0.80, 0.22, 92);
     route.rotation.y = turn;
     const plate = box(x, y, z, nx ? 0.065 : 0.36, 0.36, nx ? 0.36 : 0.065, color, true);
     const button = relief(shape, x + nx * 0.038, y, z + nz * 0.038, turn, 0.13, 0xe8f2e9);
     const indicator = box(x + nx * 0.037, y + 0.136, z + nz * 0.037, 0.046, 0.029, 0.046, 0x38251a);
     indicator.material = indicator.material.clone();
-    plate.userData.switchId = button.userData.switchId = indicator.userData.switchId = index;
+    plate.userData.switchId = button.userData.switchId = indicator.userData.switchId = id;
     return {
-      ...clue(index, 20, (worldX, height, worldZ) => {
+      ...clue(id, 20, (worldX, height, worldZ) => {
         const dx = worldX - x;
         const dz = worldZ - z;
         const depth = dx * nx + dz * nz;
@@ -80,34 +102,37 @@ export function darkPuzzle(box, relief, label) {
         return depth >= 0.027 && depth <= 0.078 && Math.abs(lateral) <= 0.18 && Math.abs(height - y) <= 0.18;
       }),
       indicator,
+      position: plate.position,
     };
   });
   return {
     digitalOnly: true,
     liveScan: true,
     clues,
-    switched: new Set(),
+    switched,
+    signalRouting,
     reset() {
-      this.switched.clear();
-      signal = '○';
+      switched.clear();
+      current = start;
       for (const { indicator } of clues) {
         indicator.material.color.setHex(0x38251a);
         indicator.material.emissive.setHex(0);
       }
     },
     activate(id) {
-      if (controls[id].input !== signal) return false;
-      signal = controls[id].output;
-      this.switched.add(id);
-      const light = clues[id].indicator.material;
-      light.color.setHex(0xb7fbc7);
-      light.emissive.setHex(0x24a55e);
-      return true;
+      const relay = controls[id - 1];
+      if (!relay || switched.has(id) || relay.input !== current) return null;
+      current = relay.output;
+      switched.add(id);
+      const { indicator, position } = clues[id - 1];
+      indicator.material.color.setHex(signalRouting.deadEnd ? 0xffaf76 : 0xb7fbc7);
+      indicator.material.emissive.setHex(signalRouting.deadEnd ? 0xb34621 : 0x24a55e);
+      return position;
     },
-    instruction(ids, hint) {
-      const progress = '신호 ' + signal + ' · 릴레이 ' + this.switched.size + '/3';
-      if (hint) return progress + ' · 현재 기호와 같은 입력을 찾아 신호를 이어 보내세요.';
-      return progress + ' · R로 비추고 릴레이의 입력 → 출력을 읽으세요.';
+    instruction(_ids, hint) {
+      if (signalRouting.deadEnd) return '신호가 막혔습니다. F로 스캐너를 조사한 뒤 E로 신호를 재설정하세요.';
+      if (hint) return '현재 신호와 입력이 같은 릴레이를 찾으세요. 출력이 다음 릴레이의 입력이 됩니다.';
+      return 'R로 비춰 릴레이의 입력과 출력을 읽고, 신호를 ◇까지 연결하세요.';
     },
   };
 }

@@ -9,13 +9,13 @@ import { MOVE_KEYS, WalkingController } from './controller.js?v=p1';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=p1';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=wide';
-import { ScannerViewmodel } from './scanner-viewmodel.js?v=p2';
+import { ScannerViewmodel } from './scanner-viewmodel.js?v=p4';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=p1';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=p3';
+import { createLab, labs } from './labs.js?v=p4';
 import { ORIENTATION } from './orientation.js';
 import { StageManager } from './stage-manager.js?v=p3';
 
@@ -480,6 +480,11 @@ function toggleInspect() {
   updateScanHud();
 }
 
+function interactionTarget(room) {
+  if (scanner.inspecting && room.signalRouting?.canReset) return 'signal-reset';
+  return room.target(displayCamera, session.worldMode === WorldMode.DIGITAL, scan.state === 'scanning');
+}
+
 function toggleMute() {
   if (!sound || audioUnavailable) return;
   muteInput.checked = !muteInput.checked;
@@ -752,7 +757,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (!isPlaying()) return;
   if (event.code === 'KeyE' && !event.repeat && lab?.target) {
-    const target = lab.target(displayCamera, session.worldMode === WorldMode.DIGITAL, scan.state === 'scanning');
+    const target = interactionTarget(lab);
     if (target === 'keypad') {
       session.mode = SessionMode.TERMINAL;
       suspendPlay();
@@ -763,10 +768,25 @@ window.addEventListener('keydown', (event) => {
       terminal.showModal();
       updateInterface();
       entry.focus();
+    } else if (target === 'signal-reset') {
+      lab.resetSignal();
+      puzzleFeedback = '초기 신호 ○로 돌아왔습니다. F를 눌러 탐색을 계속하세요.';
+      feedbackUntil = performance.now() + 2200;
+      sound?.play('select');
+    } else if (typeof target === 'number') {
+      const position = lab.activateSwitch(target);
+      if (position) {
+        puzzleFeedback = '';
+        sound?.play('door_latch', position, 0.6);
+        if (lab.signalRouting.deadEnd) sound?.play('denied');
+        else if (lab.signalRouting.reachedTarget) sound?.play('solved');
+      } else {
+        puzzleFeedback = '이 릴레이의 입력 기호가 현재 신호와 다릅니다.';
+        feedbackUntil = performance.now() + 1800;
+        sound?.play('denied');
+      }
     } else if (target !== null) {
-      const message = typeof target === 'number'
-        ? (lab.activateSwitch(target) ? '' : '이 릴레이의 입력 기호가 현재 신호와 다릅니다.')
-        : lab.use(target);
+      const message = lab.use(target);
       puzzleFeedback = message;
       feedbackUntil = performance.now() + 1800;
       if (!message && target === 'training-pickup') {
@@ -919,7 +939,8 @@ function isDialAction(target) {
 }
 
 function updatePlayHud(room, target, time) {
-  const action = target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
+  const action = target === 'signal-reset' ? '신호 재설정'
+    : target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
     : target === 'training-pickup' ? 'RS-01 획득' : isDialAction(target) ? '다이얼 회전'
       : target === 'signal-verify' ? '보정 검증'
       : target !== null ? '패널 선택' : '';
@@ -927,14 +948,15 @@ function updatePlayHud(room, target, time) {
   if (interaction.hidden !== !action) interaction.hidden = !action;
   const instruction = room.instruction(hint);
   const feedback = puzzleFeedback && time < feedbackUntil;
-  const showObjective = !!room.tutorial || debugStages || !!feedback || time < objectiveUntil || room.doorState !== 'locked';
-  const signal = room.liveScan ? instruction.match(/^신호 (\S+)/)?.[0] ?? '' : '';
+  const routing = room.signalRouting;
+  const showObjective = !!room.tutorial || debugStages || !!feedback || time < objectiveUntil
+    || room.doorState !== 'locked' || !!routing?.deadEnd;
+  const signal = routing ? `신호 ${routing.current}   목표 ${routing.target}` : '';
   if (liveSignal.textContent !== signal) liveSignal.textContent = signal;
   if (liveSignal.hidden !== !signal) liveSignal.hidden = !signal;
   let text = feedback ? puzzleFeedback : instruction;
   if (!debugStages) {
-    text = text.replace(/^신호 \S+ · 릴레이 \d+\/\d+ · /, '')
-      .replace(/^(?:작업대 \d+\/\d+ · 회로 \d+\/\d+|막대 \d+\/\d+|분석 \d+\/\d+층) · /, '');
+    text = text.replace(/^(?:작업대 \d+\/\d+ · 회로 \d+\/\d+|막대 \d+\/\d+|분석 \d+\/\d+층) · /, '');
   }
   if (objective.textContent !== text) objective.textContent = text;
   if (objective.hidden !== !showObjective) objective.hidden = !showObjective;
@@ -976,7 +998,7 @@ renderer.setAnimationLoop((time) => {
         }
         if (room.doorState === 'open') sound?.play('door_latch', room.doorPosition);
       }
-      const target = room.target(displayCamera, session.worldMode === WorldMode.DIGITAL, scan.state === 'scanning');
+      const target = interactionTarget(room);
       updatePlayHud(room, target, time);
       if (room.digitalOnly && controller.bumped && time >= nextBumpSoundAt) {
         nextBumpSoundAt = time + 650;
@@ -1010,7 +1032,8 @@ renderer.setAnimationLoop((time) => {
   else renderer.render(stage.room.scene, displayCamera);
   if (playing && hasEquipment(stage.room)) {
     scanner.updateScreen(time, { stageId: stage.id, clueCount: stage.room.clueCount, clueTotal: stage.room.clueTotal,
-      status: scanner.status(scan.state, captureFailed), points: stage.map.size, diagnostics: debugStages });
+      status: scanner.status(scan.state, captureFailed), points: stage.map.size, diagnostics: debugStages,
+      signalRouting: stage.room.signalRouting });
     scanner.render(renderer);
   }
 });

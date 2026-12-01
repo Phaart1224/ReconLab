@@ -202,16 +202,25 @@ export class ScannerViewmodel {
     );
   }
 
-  updateScreen(now, { stageId, status, points, clueCount, clueTotal, diagnostics = false }) {
+  updateScreen(now, { stageId, status, points, clueCount, clueTotal, diagnostics = false, signalRouting }) {
     const stage = stageId.replaceAll('-', ' ').toUpperCase();
-    const changed = status !== this.screenStatus || stage !== this.screenStage || clueCount !== this.screenClues;
+    const signal = signalRouting?.current;
+    const changed = status !== this.screenStatus || stage !== this.screenStage || clueCount !== this.screenClues
+      || signal !== this.screenSignal;
     if (!this.led || (!changed && (!diagnostics || points === this.screenPoints || now < this.nextRedraw))) return;
     this.screenStatus = status;
     this.screenStage = stage;
     this.screenClues = clueCount;
     this.screenPoints = points;
+    this.screenSignal = signal;
     this.nextRedraw = now + SCREEN_INTERVAL;
-    const [label, color] = SCREENS[status];
+    let [label, color] = SCREENS[status];
+    if (signalRouting?.deadEnd) {
+      label = 'NO VALID ROUTE';
+      color = SCREENS.error[1];
+    } else if (signalRouting && status === 'scanning') {
+      label = 'LIVE SCAN';
+    }
     const ctx = this.screen;
     ctx.fillStyle = '#0a1b21';
     ctx.fillRect(0, 0, 512, 256);
@@ -228,11 +237,20 @@ export class ScannerViewmodel {
     ctx.beginPath();
     ctx.arc(38, 110, 10, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = '700 57px monospace';
-    ctx.fillText(label, 63, 131, 420);
+    ctx.font = signalRouting?.deadEnd ? '700 42px monospace' : '700 57px monospace';
+    ctx.fillText(label, 63, signalRouting?.deadEnd ? 122 : 131, 420);
     ctx.fillStyle = '#99b5bd';
     ctx.font = '600 23px monospace';
-    if (diagnostics) {
+    if (signalRouting) {
+      if (signalRouting.deadEnd) {
+        ctx.fillText(status === 'scanning' ? 'LIVE SCAN' : SCREENS[status][0], 64, 152);
+      }
+      ctx.font = '700 29px system-ui, sans-serif';
+      ctx.fillText(`SIGNAL  ${signal}`, 22, 219);
+      ctx.textAlign = 'right';
+      ctx.fillText(`TARGET  ${signalRouting.target}`, 490, 219);
+      ctx.textAlign = 'left';
+    } else if (diagnostics) {
       ctx.fillText(clueTotal ? `${stageId === 'calibration' ? 'CALIBRATION' : 'CLUE'} ${clueCount}/${clueTotal}   POINTS` : 'POINTS', 22, 219);
       ctx.fillStyle = '#e2f1f2';
       ctx.font = '700 32px monospace';
@@ -241,7 +259,7 @@ export class ScannerViewmodel {
       ctx.textAlign = 'left';
     } else {
       const record = clueTotal && clueCount === clueTotal ? 'RECORD ACQUIRED' : 'LOCAL RECORD';
-      ctx.fillText(stageId === 'dark' ? 'LIVE SCAN' : record, 22, 219);
+      ctx.fillText(record, 22, 219);
     }
     this.texture.needsUpdate = true;
     this.led.color.set(color);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sectionPuzzle } from './section-puzzle.js?v=wide';
 import { createLabArt, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { VOXEL_SIZE } from './config.js';
-import { darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=p2';
+import { darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=p4';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js';
 import { signalCalibration } from './signal-calibration.js';
@@ -143,6 +143,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     topViewer: !!puzzle.topViewWidth,
     topViewWidth: puzzle.topViewWidth,
     liveScan: !!puzzle.liveScan,
+    signalRouting: puzzle.signalRouting,
     tutorial,
     verifyProjection: !!puzzle.verifyProjection,
     sectionLayers: puzzle.sectionLayers,
@@ -215,7 +216,8 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     },
     isClue,
     target(camera, digital, live = false) {
-      if (this.doorState !== 'locked' || (this.liveScan && !live) || (digital && !this.digitalOnly && !this.observed)) return null;
+      if (this.doorState !== 'locked' || (this.liveScan && (!digital || !live || this.signalRouting?.deadEnd))
+        || (digital && !this.digitalOnly && !this.observed)) return null;
       ray.set(camera.position, camera.getWorldDirection(forward));
       if (ray.intersectObjects(targets, lookThroughGroups, hits).length === 0) return null;
       hits.length = 0;
@@ -232,10 +234,12 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
       return observed.has(switchId) && !puzzle?.switched?.has(switchId) ? switchId : null;
     },
     activateSwitch(switchId) {
-      if (!this.digitalOnly || this.doorState !== 'locked' || !observed.has(switchId) || !puzzle.activate(switchId)) return false;
-      if (puzzle.switched.size === clues.length) this.doorState = 'unlocked';
-      return true;
+      if (!this.signalRouting || this.doorState !== 'locked' || !observed.has(switchId)) return null;
+      const position = puzzle.activate(switchId);
+      if (this.signalRouting.reachedTarget) this.doorState = 'unlocked';
+      return position;
     },
+    resetSignal() { if (this.signalRouting?.canReset) puzzle.reset(); },
     submit(value) {
       if (this.doorState!=='locked') return '';
       if (!keypad) return '이 방에서는 번호를 입력하지 않습니다.';
