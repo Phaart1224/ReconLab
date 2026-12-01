@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { VOXEL_SIZE } from './config.js';
-import { calibrationPuzzle, darkPuzzle } from './lab-puzzles.js';
+import { calibrationPuzzle, darkPuzzle, perspectivePuzzle } from './lab-puzzles.js?v=g5';
 
 export const labs = [
   { id: 'calibration', title: 'Calibration Room', width: 15, depth: 15, accent: 0x438e85 },
   { id: 'dark', title: 'Dark Chamber', width: 10, depth: 10, accent: 0xbc8740 },
   { id: 'occlusion', title: 'Occlusion Lab', width: 10, depth: 10, accent: 0xad684e, code: '53' },
-  { id: 'perspective', title: 'Perspective Lab', width: 12, depth: 10, accent: 0x527ea9, code: '64' },
+  { id: 'perspective', title: 'Perspective Lab', width: 12, depth: 10, accent: 0x527ea9, code: '25' },
   { id: 'memory', title: 'Memory Archive', width: 8, depth: 8, accent: 0x88739d, code: '75' },
 ];
 
@@ -76,12 +76,13 @@ export function createLab({ id, title, width, depth, accent, code }) {
   }
   const front = -depth/2;
   const side = (width-1.5)/2;
+  const exitWall = id === 'perspective' ? 0x344653 : 0xb9c5c3;
   box(0,-0.08,-0.45,width,0.16,depth+0.9,0x646f74);
   box(0,3.28,0,width,0.16,depth,0xc4cecc);
   box(0,1.6,depth/2,width,3.2,0.18,0xadb9b8,true);
   for (const sign of [-1,1]) {
     box(sign*width/2,1.6,0,0.18,3.2,depth,0xa6b3b1,true);
-    box(sign*(0.75+side/2),1.6,front,side,3.2,0.18,0xb9c5c3,true);
+    box(sign*(0.75+side/2),1.6,front,side,3.2,0.18,exitWall,true);
     box(sign*(0.75+side/2),1.05,front+0.10,side,0.10,0.04,accent);
     box(sign*0.84,1.22,front+0.11,0.16,2.44,0.24,0x354950,true);
     box(sign*0.84,1.2,front-0.5,0.18,2.4,1,0x354950,true);
@@ -93,14 +94,14 @@ export function createLab({ id, title, width, depth, accent, code }) {
   if (id === 'dark') {
     for (const x of [-0.86, 0.86]) box(x, 1.55, front + 0.239, 0.065, 1.16, 0.025, 0xf4be63);
   }
+  const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label)
+    : id === 'dark' ? darkPuzzle(box, relief)
+    : id === 'perspective' ? perspectivePuzzle(box) : null;
   const keypad = code ? box(1.48, 1.48, front + 0.21, 0.58, 0.70, 0.21, 0x31474d, true) : null;
   const screen = code ? label('KEYPAD', 1.48, 1.55, front + 0.325, 0.53, 0.20) : null;
-  const plaque = code ? label(code, -1.55, 1.55, front + 0.16, 0.65, 0.32) : null;
-  const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label)
-    : id === 'dark' ? darkPuzzle(box, relief) : null;
+  const plaque = code && !puzzle ? label(code, -1.55, 1.55, front + 0.16, 0.65, 0.32) : null;
   const fixtures = {
     occlusion: [[-2,0,0.24,2.2,3],[2,-1,1.5,1.1,1]],
-    perspective: [[-3,-1,0.45,2.2,0.45],[2,1,0.5,1.6,0.5],[3,-2,0.6,2.3,0.6]],
     memory: [[-2.7,-0.4,0.65,1.7,2.4],[2.7,-0.4,0.65,1.7,2.4]],
   };
   for (const [x,z,w,h,d] of fixtures[id] ?? []) box(x,h/2,z,w,h,d,accent,true);
@@ -120,12 +121,17 @@ export function createLab({ id, title, width, depth, accent, code }) {
   }];
   const observed = new Set();
   const isClue = (x, y, z) => clues.some(clue => clue.contains(x, y, z));
+  const spawn = id === 'perspective'
+    ? { x: -1.2, z: 3, yaw: -0.32 }
+    : { x: 0, z: id === 'calibration' ? 2.5 : depth / 2 - 1, yaw: 0 };
   return {
-    scene, colliders, title, epoch: id === 'memory' ? 'A' : null, warnings:[], spawn:{x:0,z:id === 'calibration' ? 2.5 : depth/2-1,yaw:0},
+    scene, colliders, title, epoch: id === 'memory' ? 'A' : null, warnings: [], spawn,
     bounds:new THREE.Box3(new THREE.Vector3(-width/2,0,front),new THREE.Vector3(width/2,3.2,depth/2)),
     doorState:'locked', elapsed:0, failures:0,
     voxelSize,
     digitalOnly: !!puzzle?.digitalOnly,
+    orthographicViewer: !!puzzle?.orthographicViewer,
+    clueReserve: puzzle?.clueReserve,
     calibration: id === 'calibration',
     get observed() { return observed.size === clues.length; },
     get clueCount() { return observed.size; },
@@ -153,11 +159,13 @@ export function createLab({ id, title, width, depth, accent, code }) {
       for (let i=0;i<count;i++) {
         const offset=i*3, x=positions[offset], y=positions[offset+1], z=positions[offset+2];
         if (Math.abs(z-front)<0.065 && y>=-0.001 && y<=2.401 && Math.abs(x-door.position.x)<0.755) continue;
-        for (const clue of clues) {
-          if (observed.has(clue.id) || !clue.contains(x, y, z)) continue;
-          const key = [x, y, z].map(value => Math.floor(value / voxelSize)).join(',');
-          clue.voxels.add(key);
-          if (clue.voxels.size >= clue.count) observed.add(clue.id);
+        if (observed.size < clues.length) {
+          for (const clue of clues) {
+            if (observed.has(clue.id) || !clue.contains(x, y, z)) continue;
+            const key = [x, y, z].map(value => Math.floor(value / voxelSize)).join(',');
+            clue.voxels.add(key);
+            if (clue.voxels.size >= clue.count) observed.add(clue.id);
+          }
         }
         if (kept!==i) for (let a=0;a<3;a++) {
           positions[kept*3+a]=positions[offset+a];
@@ -185,7 +193,9 @@ export function createLab({ id, title, width, depth, accent, code }) {
     submit(value) {
       if (this.doorState!=='locked') return '';
       if (!keypad) return '이 방에서는 번호를 입력하지 않습니다.';
-      if (!this.observed) return '먼저 번호판을 스캔하세요.';
+      if (!this.observed) {
+        return this.orthographicViewer ? '표시된 막대 10개를 먼저 스캔하세요.' : '먼저 번호판을 스캔하세요.';
+      }
       if (value!==code) { this.failures++; return '번호가 다릅니다.'; }
       this.doorState='unlocked';
       return '';

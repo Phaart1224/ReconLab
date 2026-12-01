@@ -92,3 +92,46 @@ export function darkPuzzle(box, relief) {
     },
   };
 }
+
+const segments = {
+  a: [0, 0.70, 0.82, 0.16],
+  b: [0.37, 0.35, 0.16, 0.65],
+  c: [0.37, -0.35, 0.16, 0.65],
+  d: [0, -0.70, 0.82, 0.16],
+  e: [-0.37, -0.35, 0.16, 0.65],
+  f: [-0.37, 0.35, 0.16, 0.65],
+  g: [0, 0, 0.82, 0.16],
+};
+
+export function perspectivePuzzle(box) {
+  // Each depth is independent of the segment's coordinates in the front projection.
+  const glyphs = [
+    { center: -1.2, depths: { a: 0, b: 0.8, g: 1.6, e: -0.8, d: -1.6 } },
+    { center: 1.2, depths: { a: 1.6, f: -0.8, g: 0, c: 0.8, d: -1.6 } },
+  ];
+  const clues = glyphs.flatMap(({ center, depths }, digit) => Object.entries(depths).map(([id, z]) => {
+    const [u, v, width, height] = segments[id];
+    const x = center + u;
+    const y = 1.35 + v;
+    const color = digit === 0 ? 0xf8c44d : 0x73e9e2;
+    const supportHeight = y - height / 2 + 0.055;
+    box(x, supportHeight / 2, z - 0.12, 0.038, supportHeight, 0.035, 0x4a555c, true);
+    box(x, supportHeight - 0.015, z - 0.079, 0.028, 0.028, 0.084, 0x4a555c);
+    box(x, y, z, width, height, 0.10, color, true);
+    return clue(digit + id, 12, (px, py, pz) =>
+      Math.abs(pz - z) <= 0.054 && Math.abs(px - x) <= width / 2 + 0.003
+      && Math.abs(py - y) <= height / 2 + 0.003);
+  }));
+  return {
+    clues,
+    orthographicViewer: true,
+    clueReserve: 10000,
+    instruction(ids, hint) {
+      const progress = '막대 ' + ids.length + '/10';
+      if (hint === 2) return progress + ' · Tab의 직교 보기에서 정면 버튼을 사용하세요.';
+      if (hint === 1) return progress + ' · 막대는 서로 다른 깊이에 있습니다. 옆으로 이동하며 스캔하세요.';
+      if (ids.length === 10) return progress + ' · Tab에서 숫자를 읽고 출구 옆 단말기에 입력하세요.';
+      return progress + ' · R로 여러 위치에서 스캔 · H 힌트';
+    },
+  };
+}

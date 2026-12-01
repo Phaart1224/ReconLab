@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css?v=pointer-lock">
+  <link rel="stylesheet" href="./styles.css?v=g5">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -42,6 +42,10 @@
     <div id="map-menu" hidden>
       <p id="map-empty">보행 모드에서 R 키로 스캔을 시작하세요.</p>
       <button id="calibration-confirm" type="button" hidden disabled>양면 복원 확인</button>
+      <p id="ending-title" hidden>시설 탈출 완료 · 마지막 복원 기록</p>
+      <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
+      <button id="map-front" type="button" hidden>정면</button>
+      <button id="map-replay" type="button" hidden>다시 플레이</button>
       <button id="map-back" type="button">보행으로 돌아가기</button>
       <button id="map-reset" type="button" disabled>복원 초기화</button>
       <span>드래그 회전 · 휠 확대/축소</span>
@@ -66,7 +70,7 @@
     <dialog id="terminal">
       <form id="terminal-form">
         <h2>출입 단말기</h2>
-        <label>번호판 코드 <input id="entry-code" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <label>출입 코드 <input id="entry-code" inputmode="numeric" maxlength="4" autocomplete="off"></label>
         <div id="digits"></div>
         <output id="reply" role="status"></output>
         <button type="submit">확인</button> <button type="button" id="terminal-close">닫기</button>
@@ -90,7 +94,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js?v=pointer-lock').catch((error) => {
+    import('./main.js?v=g5').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));

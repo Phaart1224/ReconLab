@@ -4,18 +4,29 @@ import { OrbitControls } from './vendor/three-r170/OrbitControls.js';
 
 const PATH_CAPACITY = 4096;
 const PATH_DISTANCE = 0.2;
+const ORTHO_HEIGHT = 4.4;
 const PATH_ROTATION = 8 * Math.PI / 180;
 
 export class MapView {
-  constructor(canvas, map) {
+  constructor(canvas, map, orthographicViewer = false) {
     this.map = map;
+    this.orthographicViewer = orthographicViewer;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x141b24);
     const aspect = DISPLAY_WIDTH / DISPLAY_HEIGHT;
     this.camera = new THREE.PerspectiveCamera(49, aspect, 0.1, 60);
     this.camera.position.set(5.2, 5.2, 7.2);
+    this.orthoCamera = orthographicViewer ? new THREE.OrthographicCamera(
+      -ORTHO_HEIGHT * aspect / 2, ORTHO_HEIGHT * aspect / 2, ORTHO_HEIGHT / 2, -ORTHO_HEIGHT / 2, 0.1, 60,
+    ) : null;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(0, 1, -0.5);
+    if (orthographicViewer) {
+      this.camera.position.set(5.5, 2.65, 5.5);
+      this.controls.target.set(0, 1.35, 0);
+    }
+    this.controls.minZoom = 0.5;
+    this.controls.maxZoom = 4;
     this.controls.minDistance = 0.6;
     this.controls.maxDistance = 25;
     this.controls.update();
@@ -58,6 +69,7 @@ export class MapView {
         `)}
       `;
     };
+    this.pointMaterial = pointMaterial;
     const points = new THREE.Points(this.pointGeometry, pointMaterial);
     points.frustumCulled = false;
     this.scene.add(points);
@@ -115,6 +127,23 @@ export class MapView {
     this.viewerDirty = true;
   }
 
+  get viewerCamera() {
+    return this.controls.object;
+  }
+
+  setOrthographic(enabled, front = false) {
+    if (!this.orthoCamera) return;
+    const camera = enabled ? this.orthoCamera : this.camera;
+    this.controls.object = camera;
+    this.controls.target.set(0, 1.35, 0);
+    if (front) camera.position.set(0, 1.35, 8);
+    else camera.position.set(5.5, 2.65, 5.5);
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    this.controls.update();
+    this.viewerDirty = true;
+  }
+
   reset() {
     this.firstChanged = Infinity;
     this.lastChanged = -1;
@@ -136,8 +165,8 @@ export class MapView {
     this.scene.clear();
   }
 
-  render(renderer, camera = this.camera, time = performance.now(), reducedMotion = false) {
-    const viewing = camera === this.camera;
+  render(renderer, camera = this.viewerCamera, time = performance.now(), reducedMotion = false) {
+    const viewing = camera === this.viewerCamera;
     if (viewing && !this.viewerDirty && this.highlightStrength.value === Number(!reducedMotion)
         && (reducedMotion || this.pointTime.value * 1000 >= this.highlightUntil)) return;
     this.viewerDirty = !viewing;
@@ -161,7 +190,10 @@ export class MapView {
     this.highlightStrength.value = reducedMotion ? 0 : 1;
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
-    this.viewerHelpers.visible = camera === this.camera;
+    this.viewerHelpers.visible = viewing && !this.orthographicViewer;
+    this.pointMaterial.size = camera.isOrthographicCamera
+      ? this.map.voxelSize * DISPLAY_HEIGHT * camera.zoom / ORTHO_HEIGHT
+      : this.map.voxelSize;
     renderer.render(this.scene, camera);
   }
 }

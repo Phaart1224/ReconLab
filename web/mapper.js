@@ -1,9 +1,10 @@
 import { MAP_CAPACITY, VOXEL_SIZE } from './config.js';
 
 export class VoxelMap {
-  constructor(capacity = MAP_CAPACITY, voxelSize = VOXEL_SIZE) {
+  constructor(capacity = MAP_CAPACITY, voxelSize = VOXEL_SIZE, clueReserve = 1024) {
     this.capacity = capacity;
     this.voxelSize = voxelSize;
+    this.clueReserve = clueReserve;
     this.slots = new Map();
     this.positions = new Float32Array(capacity * 3);
     this.colors = new Float32Array(capacity * 3);
@@ -30,7 +31,7 @@ export class VoxelMap {
       if (slot === undefined) {
         if (this.size === this.capacity) continue;
         // Reserve slots for observed puzzle surfaces even when the rest of the map fills up.
-        if (isClue && this.size >= this.capacity - 1024 && !isClue(positions[i], positions[i+1], positions[i+2])) continue;
+        if (isClue && this.size >= this.capacity - this.clueReserve && !isClue(positions[i], positions[i+1], positions[i+2])) continue;
         slot = this.size;
         this.slots.set(key, slot);
         this.observations[slot] = 0;

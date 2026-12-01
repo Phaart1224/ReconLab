@@ -288,3 +288,5 @@ body {
 #terminal::backdrop { background:#10171bbc; }
 #digits { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:12px 0; }
 #reply { display:block; min-height:1.6em; color:#ffd095; }
+
+#ending-title { font-size: 17px; font-weight: 700; color: #c1f6e6; }
