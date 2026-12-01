@@ -1,5 +1,5 @@
-import { MapView } from './map-view.js?v=g6b';
-import { VoxelMap } from './mapper.js?v=g5';
+import { MapView } from './map-view.js?v=wide';
+import { VoxelMap } from './mapper.js?v=wide';
 
 export class StageManager {
   constructor({ canvas, controller, scan, sound, levels, sequence = [] }) {
@@ -11,17 +11,10 @@ export class StageManager {
     this.sequence = sequence;
     this.completed = new Set();
     try {
-      const stored = localStorage.getItem('reconlab.completed.g6b');
-      const legacyG6a = localStorage.getItem('reconlab.completed.g6a');
-      const legacyG5 = localStorage.getItem('reconlab.completed.g5');
-      const legacyG4 = localStorage.getItem('reconlab.completed.g4');
-      const saved = JSON.parse(stored ?? legacyG6a ?? legacyG5 ?? legacyG4 ?? '[]');
-      const legacyStages = stored !== null ? sequence
-        : legacyG6a !== null ? sequence.filter(id => id !== 'memory')
-        : legacyG5 !== null ? sequence.filter(id => id !== 'occlusion' && id !== 'memory')
-        : sequence.slice(0, 2);
-      if (Array.isArray(saved)) {
-        for (const id of legacyStages) if (saved.includes(id)) this.completed.add(id);
+      const saved = JSON.parse(localStorage.getItem('reconlab.completed.beam') || '[]');
+      if (Array.isArray(saved)) for (const id of sequence) {
+        if (!saved.includes(id)) break;
+        this.completed.add(id);
       }
     } catch { /* Storage is optional in embedded browsers. */ }
     this.current = null;
@@ -58,11 +51,11 @@ export class StageManager {
   }
 
   initializeStage(id, room) {
-    const map = new VoxelMap(undefined, room.voxelSize, room.clueReserve);
-    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewer);
+    const map = new VoxelMap(undefined, room.voxelSize);
+    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth);
     this.current = { id, room, map, mapView };
     this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y);
-    this.scan.attachStage(id, map, room);
+    this.scan.attachStage(id, map, room, (range, timestamp) => mapView.markPoints(range, timestamp));
     this.sound?.setScene(room.scene);
     return this.current;
   }
@@ -76,7 +69,7 @@ export class StageManager {
     if (debug || stage?.room.doorState !== 'open' || stage.id !== this.continueId) return;
     this.completed.add(stage.id);
     try {
-      localStorage.setItem('reconlab.completed.g6b', JSON.stringify([...this.completed]));
+      localStorage.setItem('reconlab.completed.beam', JSON.stringify([...this.completed]));
     } catch { /* In-memory progress still works. */ }
   }
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css?v=g7">
+  <link rel="stylesheet" href="./styles.css?v=beam">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -17,16 +17,17 @@
 </head>
 <body>
   <main id="viewport" aria-label="ReconLab 실내 보행">
+    <div id="scan-window" aria-hidden="true"></div>
     <div id="reticle" aria-hidden="true" hidden></div>
     <div id="walk-hud" hidden>
-      <span>WASD 이동 · Shift 빠르게 · Space 점프 · R/클릭 스캔 · F 장비 확인<span id="switch-view-hint"> · Q 시야 전환</span> · Tab 뷰어 · M 음소거 · Esc 마우스 잠금 해제</span>
+      <span>WASD 이동 · Space 점프 · R/클릭 스캔 · F 장비 확인<span id="switch-view-hint"> · Q 시야 전환</span><span id="viewer-key-hint"> · Tab 뷰어</span> · M 음소거 · Esc 마우스 잠금 해제</span>
     </div>
     <div id="scan-hud" hidden>
       <strong id="objective"></strong>
       <output id="world-mode" aria-live="polite">Reality</output>
       <output id="scan-state" aria-live="polite">스캔 대기</output>
       <span id="scan-count">프레임 0 · 점 0</span>
-      <span id="scan-limit" hidden>점군 저장 한도 도달</span>
+      <span id="scan-limit" hidden>한도 도달 · 새 스캔으로 이전 일반 점 갱신</span>
       <output id="audio-status" aria-live="polite"></output>
     </div>
     <aside id="sensor-preview" aria-label="마지막 RGB-D 프레임" hidden>
@@ -41,17 +42,12 @@
     </aside>
     <div id="map-menu" hidden>
       <p id="map-empty">보행 모드에서 R 키로 스캔을 시작하세요.</p>
-      <button id="calibration-confirm" type="button" hidden disabled>양면 복원 확인</button>
+      <button id="calibration-confirm" type="button" hidden disabled>양면 보정 확인</button>
       <p id="ending-title" hidden>시설 탈출 완료 · 마지막 복원 기록</p>
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
-      <button id="map-front" type="button" hidden>정면</button>
-      <div id="archive-controls" role="group" aria-label="복원 기록" hidden>
-        <button type="button" data-archive="A" aria-pressed="false">A 이전</button>
-        <button type="button" data-archive="B" aria-pressed="true">B 현재</button>
-        <button type="button" data-archive="compare" aria-pressed="false">비교</button>
-        <span id="archive-legend" hidden><span>A 청록</span><span>B 호박색</span></span>
-      </div>
+      <button id="map-register" type="button" hidden disabled>투영 등록</button>
+      <label id="map-section-controls" hidden>단면 <select id="map-section"></select></label>
       <button id="map-replay" type="button" hidden>다시 플레이</button>
       <button id="map-back" type="button">보행으로 돌아가기</button>
       <button id="map-reset" type="button" disabled>복원 초기화</button>
@@ -61,7 +57,7 @@
       <section class="walk-panel" aria-labelledby="walk-title">
         <h1 id="walk-title">ReconLab <span>Beyond the Visible</span></h1>
         <p id="walk-description">거실에서 스캔하고 실제로 복원된 표면을 확인하세요.</p>
-        <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기 · Space 점프</p>
+        <p class="controls">WASD 이동 · 마우스 시점 전환 · Space 점프</p>
         <label class="setting"><input id="head-bob" type="checkbox" checked> 보행 및 장비 흔들림 효과</label>
         <label id="stage-choice">실험실 <select id="stage-select"></select></label>
         <div class="walk-actions">
@@ -102,7 +98,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js?v=wall-trim').catch((error) => {
+    import('./main.js?v=wide').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));

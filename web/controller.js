@@ -1,13 +1,13 @@
 import { MathUtils, Vector3 } from 'three';
 import {
   ACCEL, BOB_LATERAL, BOB_VERTICAL, COLLISION_PASSES, COLLISION_STEP, DECEL,
-  EYE_HEIGHT, FAST_SPEED, FAST_STEP_LENGTH, GRAVITY, JUMP_SPEED, MAX_DT, MOUSE_SENSITIVITY,
+  EYE_HEIGHT, GRAVITY, JUMP_SPEED, MAX_DT, MOUSE_SENSITIVITY,
   PITCH_LIMIT, PLAYER_HEIGHT, PLAYER_RADIUS, WALK_SPEED, WALK_STEP_LENGTH,
-} from './config.js';
+} from './config.js?v=wide';
 import { pushOut } from './physics.js';
 
 export const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
-export const FAST_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+// export const FAST_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 const CONTACT_EPSILON = 1e-5;
 
 export class WalkingController {
@@ -71,8 +71,9 @@ export class WalkingController {
     const forward = Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
     const right = Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
     const isMoving = forward !== 0 || right !== 0;
-    const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const speed = fast ? FAST_SPEED : WALK_SPEED;
+    // const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    // const speed = fast ? FAST_SPEED : WALK_SPEED;
+    const speed = WALK_SPEED;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
 
@@ -84,15 +85,14 @@ export class WalkingController {
 
     this.bumped = false;
     const groundDistance = this.move(dt);
-    const stepLength = fast ? FAST_STEP_LENGTH : WALK_STEP_LENGTH;
-    const nextStride = this.stride + groundDistance / stepLength;
+    const nextStride = this.stride + groundDistance / WALK_STEP_LENGTH;
     const stepped = this.grounded && Math.floor(nextStride) > Math.floor(this.stride);
     // Two steps complete one lateral cycle. Keep phase bounded while preserving either foot.
     this.stride = nextStride % 2;
 
     const bobTarget = dt > 0 ? Math.min(groundDistance / (speed * dt), 1) : 0;
     this.bobWeight = MathUtils.lerp(this.bobWeight, bobTarget, 1 - Math.exp(-10 * dt));
-    const weight = this.bobEnabled && this.grounded ? this.bobWeight * (fast ? 1.25 : 1) : 0;
+    const weight = this.bobEnabled && this.grounded ? this.bobWeight : 0;
     const phase = this.stride * Math.PI * 2;
     const lateral = BOB_LATERAL * weight * Math.sin(phase / 2);
     const vertical = BOB_VERTICAL * weight * Math.sin(phase);

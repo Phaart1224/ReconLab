@@ -6,6 +6,7 @@ export class RgbdSensor {
     this.renderer = renderer;
     this.width = width;
     this.height = height;
+    this.asyncReadback = typeof renderer.readRenderTargetPixelsAsync === 'function';
 
     this.colorTarget = new THREE.WebGLRenderTarget(width, height, {
       format: THREE.RGBAFormat,
@@ -59,11 +60,11 @@ export class RgbdSensor {
     this.clearColor = new THREE.Color();
   }
 
-  capture(scene, camera, { id, stageId, generation, timestamp, epoch = null }) {
+  capture(scene, camera, { id, stageId, generation, timestamp, doorX }) {
     const { renderer, width, height } = this;
     camera.updateMatrixWorld(true);
     const frame = {
-      id, stageId, generation, timestamp, epoch, width, height,
+      id, stageId, generation, timestamp, doorX, width, height,
       rgba: new Uint8Array(width * height * 4),
       depthRGBA: new Uint8Array(width * height * 4),
       cameraWorld: new Float32Array(camera.matrixWorld.elements),
@@ -81,6 +82,7 @@ export class RgbdSensor {
     renderer.getClearColor(this.clearColor);
     const gl = renderer.getContext();
     const dither = gl.isEnabled(gl.DITHER);
+    let readback;
 
     try {
       // Each target carries its own full-size viewport and disabled scissor test.
@@ -93,14 +95,34 @@ export class RgbdSensor {
       gl.disable(gl.DITHER);
       renderer.render(this.packScene, this.packCamera);
 
-      renderer.readRenderTargetPixels(this.colorTarget, 0, 0, width, height, frame.rgba);
-      renderer.readRenderTargetPixels(this.packTarget, 0, 0, width, height, frame.depthRGBA);
-      return frame;
+      if (!this.asyncReadback) {
+        this.readSync(frame);
+        return frame;
+      }
+      readback = [
+        renderer.readRenderTargetPixelsAsync(this.colorTarget, 0, 0, width, height, frame.rgba),
+        renderer.readRenderTargetPixelsAsync(this.packTarget, 0, 0, width, height, frame.depthRGBA),
+      ];
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     } finally {
       if (dither) gl.enable(gl.DITHER);
       renderer.setRenderTarget(target, face, mipLevel);
       renderer.setClearColor(this.clearColor, alpha);
       renderer.autoClear = autoClear;
     }
+
+    // The renderer is back on its previous target before either GPU fence settles.
+    return Promise.allSettled(readback).then(results => {
+      if (results.every(result => result.status === 'fulfilled' && result.value)) return frame;
+      if (gl.isContextLost()) throw new Error('RGB-D readback interrupted by WebGL context loss');
+      this.asyncReadback = false;
+      this.readSync(frame);
+      return frame;
+    });
+  }
+
+  readSync(frame) {
+    this.renderer.readRenderTargetPixels(this.colorTarget, 0, 0, frame.width, frame.height, frame.rgba);
+    this.renderer.readRenderTargetPixels(this.packTarget, 0, 0, frame.width, frame.height, frame.depthRGBA);
   }
 }

@@ -294,12 +294,30 @@ body {
 
 #ending-title { font-size: 17px; font-weight: 700; color: #c1f6e6; }
 
-#fade.archive-shift { opacity: .57; }
-#archive-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#archive-controls button[aria-pressed="true"] { border-color: #b5e4d5; background: #375456; }
-#archive-legend { display: flex; gap: 8px; margin-inline: 4px; }
-#archive-legend span:first-child { color: #58d9f4; }
-#archive-legend span:last-child { color: #ffb45f; }
+#scan-window {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: var(--scan-window);
+  height: var(--scan-window);
+  border: 1px solid rgb(145 225 214 / 43%);
+  border-radius: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+}
+
+#viewport.is-playing:has(#reticle.scanning) #scan-window { opacity: 1; }
+
+#map-section-controls select {
+  margin-left: 4px;
+  padding: 6px 8px;
+  color: #e4f4f7;
+  background: #233944;
+  border: 1px solid #55717d;
+  border-radius: 5px;
+}
 
 .walk-panel h1 span {
   display: block;

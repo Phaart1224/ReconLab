@@ -1,4 +1,4 @@
-import { SENSOR_MAX_RANGE } from './config.js';
+import { SENSOR_MAX_RANGE } from './config.js?v=beam';
 
 const MAX_PACKED_DEPTH = 0xffffff;
 export const CLEAR_DEPTH = MAX_PACKED_DEPTH - 1;

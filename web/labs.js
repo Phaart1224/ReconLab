@@ -1,18 +1,19 @@
 import * as THREE from 'three';
-import { archivePuzzle } from './archive-puzzle.js?v=g6b';
+import { sectionPuzzle } from './section-puzzle.js?v=wide';
 import { createLabArt } from './lab-art.js?v=wall-trim';
 import { VOXEL_SIZE } from './config.js';
-import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=occlusion';
+import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=wide';
+import { voxelKey } from './mapper.js?v=wide';
 
 export const labs = [
-  { id: 'calibration', title: 'Calibration Room', width: 15, depth: 15, accent: 0x438e85 },
-  { id: 'dark', title: 'Dark Chamber', width: 10, depth: 10, accent: 0xbc8740 },
-  { id: 'occlusion', title: 'Occlusion Lab', width: 10, depth: 10, accent: 0xad684e },
-  { id: 'perspective', title: 'Perspective Lab', width: 12, depth: 10, accent: 0x527ea9 },
-  { id: 'memory', title: 'Memory Archive', width: 8, depth: 8, accent: 0x88739d },
+  { id: 'calibration', title: 'Calibration Room', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
+  { id: 'dark', title: 'Dark Chamber', width: 14, depth: 14, startZ: 4, accent: 0xbc8740 },
+  { id: 'occlusion', title: 'Occlusion Lab', width: 18, depth: 16, startZ: 4, accent: 0xad684e },
+  { id: 'perspective', title: 'Perspective Lab', width: 18, depth: 18, startZ: 3, accent: 0x527ea9 },
+  { id: 'section', title: 'Section Lab', width: 16, depth: 14, startZ: 3, accent: 0x88739d },
 ];
 
-export function createLab({ id, title, width, depth, accent }) {
+export function createLab({ id, title, width, depth, startZ, accent }) {
   const voxelSize = id === 'calibration' ? 0.04 : VOXEL_SIZE;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x202c34);
@@ -93,13 +94,16 @@ export function createLab({ id, title, width, depth, accent }) {
   const doorCollider = colliders.at(-1);
   if (id === 'dark') {
     for (const x of [-0.86, 0.86]) box(x, 1.55, front + 0.239, 0.065, 1.16, 0.025, 0xf4be63);
+    for (const z of [-2.2, -3.3, -4.4, -5.5, -6.55]) {
+      for (const x of [-0.62, 0.62]) box(x, 0.01, z, 0.10, 0.017, 0.38, 0xf4be63);
+    }
   }
   const puzzleStart = scene.children.length;
-  const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label)
-    : id === 'dark' ? darkPuzzle(box, relief)
+  const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label, front)
+    : id === 'dark' ? darkPuzzle(box, relief, label)
     : id === 'perspective' ? perspectivePuzzle(box)
-    : id === 'occlusion' ? occlusionPuzzle(box)
-    : id === 'memory' ? archivePuzzle(scene, colliders, box, label) : null;
+    : id === 'occlusion' ? occlusionPuzzle(box, label)
+    : id === 'section' ? sectionPuzzle(box, label, front) : null;
   for (const object of scene.children.slice(puzzleStart)) {
     if (object.isMesh && !object.material.isMeshBasicMaterial) object.castShadow = true;
   }
@@ -111,13 +115,17 @@ export function createLab({ id, title, width, depth, accent }) {
   scene.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
   ray.far = 2.2;
+  const targets = scene.children.filter(object => object === keypad || object === screen
+    || object.userData.keypad || object.userData.puzzleAction || object.userData.switchId !== undefined);
+  const hits = [];
   const forward = new THREE.Vector3();
   const clues = puzzle.clues;
+  const { evidenceHeight } = puzzle;
   const observed = new Set();
-  const isClue = (x, y, z) => clues.some(clue => clue.contains(x, y, z));
+  const isClue = (x, y, z) => (!evidenceHeight || evidenceHeight(y)) && clues.some(clue => clue.contains(x, y, z));
   const spawn = id === 'perspective'
-    ? { x: -1.2, z: 3, yaw: -0.32 }
-    : { x: 0, z: id === 'calibration' ? 2.5 : depth / 2 - 1, yaw: 0 };
+    ? { x: -1.2, z: startZ, yaw: -0.32 }
+    : { x: 0, z: startZ, yaw: 0 };
   return {
     scene, colliders, title, warnings: [], spawn,
     bounds:new THREE.Box3(new THREE.Vector3(-width/2,0,front),new THREE.Vector3(width/2,3.2,depth/2)),
@@ -125,13 +133,21 @@ export function createLab({ id, title, width, depth, accent }) {
     voxelSize,
     art,
     doorPosition: door.position.clone(),
+    get scanDoorX() { return door.position.x; },
     digitalOnly: !!puzzle?.digitalOnly,
     orthographicViewer: !!puzzle?.orthographicViewer,
-    topViewer: !!puzzle?.topViewer,
-    archive: puzzle.archive,
-    get epoch() { return puzzle.archive?.epoch ?? null; },
+    topViewer: !!puzzle.topViewWidth,
+    topViewWidth: puzzle.topViewWidth,
+    liveScan: !!puzzle.liveScan,
+    verifyProjection: !!puzzle.verifyProjection,
+    sectionLayers: puzzle.sectionLayers,
+    traceSection(id, x, z) {
+      if (!this.observed) return { message: '세 층을 충분히 스캔해야 관로를 등록할 수 있습니다.' };
+      return puzzle.follow(id, x, z);
+    },
+    resetSectionTrace() { puzzle.resetTrace?.(); },
+    get calibrated() { return !!puzzle.reviewed; },
     terminalPrompt: puzzle?.terminalPrompt,
-    clueReserve: puzzle?.clueReserve,
     calibration: id === 'calibration',
     get observed() { return observed.size === clues.length; },
     get clueCount() { return observed.size; },
@@ -142,8 +158,20 @@ export function createLab({ id, title, width, depth, accent }) {
     },
     confirmCalibration() {
       if (!this.calibration || !this.observed || this.doorState !== 'locked') return false;
+      if (this.calibrated) return false;
+      puzzle.review();
+      return true;
+    },
+    confirmProjection() {
+      if (!this.verifyProjection || !this.observed || this.doorState !== 'locked') return false;
       this.doorState = 'unlocked';
       return true;
+    },
+    use(target) {
+      if (!puzzle.use || this.doorState !== 'locked') return '장치가 대기 중입니다.';
+      const message = puzzle.use(target, this.observed);
+      if (!message) this.doorState = 'unlocked';
+      return message;
     },
     resetObservations() {
       if (this.doorState !== 'locked') return;
@@ -154,20 +182,22 @@ export function createLab({ id, title, width, depth, accent }) {
       }
       puzzle?.reset?.();
     },
-    filterSamples(samples) {
+    filterSamples(samples, doorX = door.position.x, flags) {
       const {positions,colors,count} = samples;
       let kept=0;
       for (let i=0;i<count;i++) {
         const offset=i*3, x=positions[offset], y=positions[offset+1], z=positions[offset+2];
-        if (Math.abs(z-front)<0.065 && y>=-0.001 && y<=2.401 && Math.abs(x-door.position.x)<0.755) continue;
-        if (observed.size < clues.length) {
+        if (Math.abs(z-front)<0.065 && y>=-0.001 && y<=2.401 && Math.abs(x-doorX)<0.755) continue;
+        let clueSurface = false;
+        if (observed.size < clues.length && (!evidenceHeight || evidenceHeight(y))) {
           for (const clue of clues) {
             if (observed.has(clue.id)) continue;
             const section = clue.sectionAt ? clue.sectionAt(x, y, z) : clue.contains(x, y, z) ? clue : null;
             if (!section) continue;
-            const key = [x, y, z].map(value => Math.floor(value / voxelSize)).join(',');
+            clueSurface = true;
+            const key = voxelKey(x, y, z, voxelSize);
             clue.voxels.add(key);
-            section.voxels.add(key);
+            if (section !== clue) section.voxels.add(key);
             if (clue.voxels.size >= clue.count && (!clue.sections || clue.sections.every(stroke => stroke.voxels.size >= stroke.count))) {
               observed.add(clue.id);
             }
@@ -177,18 +207,23 @@ export function createLab({ id, title, width, depth, accent }) {
           positions[kept*3+a]=positions[offset+a];
           colors[kept*3+a]=colors[offset+a];
         }
+        if (flags) flags[kept] = Number(clueSurface);
         kept++;
       }
       samples.count=kept;
     },
     isClue,
-    target(camera, digital) {
-      if (this.doorState !== 'locked' || this.calibration || (digital && !this.digitalOnly && !this.observed)) return null;
+    target(camera, digital, live = false) {
+      if (this.doorState !== 'locked' || (this.liveScan && !live) || (digital && !this.digitalOnly && !this.observed)) return null;
       ray.set(camera.position, camera.getWorldDirection(forward));
-      const hit = ray.intersectObjects(scene.children, false)[0]?.object;
+      if (ray.intersectObjects(targets, false, hits).length === 0) return null;
+      hits.length = 0;
+      // A nearby control still needs an unobstructed line of sight.
+      const hit = ray.intersectObjects(scene.children, false, hits)[0]?.object;
+      hits.length = 0;
       if (!hit) return null;
       if (hit === keypad || hit === screen || hit.userData.keypad) return 'keypad';
-      if (this.epoch === 'A' && hit.userData.archiveConsole) return 'archive';
+      if (hit.userData.puzzleAction) return hit.userData.puzzleAction;
       const switchId = hit.userData.switchId;
       return observed.has(switchId) && !puzzle?.switched?.has(switchId) ? switchId : null;
     },
@@ -200,11 +235,8 @@ export function createLab({ id, title, width, depth, accent }) {
     submit(value) {
       if (this.doorState!=='locked') return '';
       if (!keypad) return '이 방에서는 번호를 입력하지 않습니다.';
-      if (this.archive && this.epoch !== 'B') return '먼저 기록 A를 저장하세요.';
       if (!this.observed) {
-        if (this.archive) return '이동 후 선반 아홉 칸을 다시 스캔하세요.';
-        if (this.topViewer) return '세 작업대의 돌출 숫자를 모두 스캔하세요.';
-        return '표시된 막대 10개를 먼저 스캔하세요.';
+        return '세 작업대의 돌출 숫자와 바닥 회로를 먼저 스캔하세요.';
       }
       if (value!==answer) { this.failures++; return '번호가 다릅니다.'; }
       this.doorState='unlocked';

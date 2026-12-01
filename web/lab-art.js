@@ -9,7 +9,7 @@ const palettes = {
   dark: { wall: 0x78858b, floor: 0x414c53, trim: 0x283339, light: 0xffe0ac, fill: 0xdce9f3, hum: 0.019 },
   occlusion: { wall: 0xa9aaa2, floor: 0x69716e, trim: 0x485357, light: 0xffe2c7, fill: 0xf2ece3, hum: 0.017 },
   perspective: { wall: 0x425563, floor: 0x4b5d6b, trim: 0x263846, light: 0xd8eeff, fill: 0xd7eaff, hum: 0.014 },
-  memory: { wall: 0x9696a8, floor: 0x515362, trim: 0x37364a, light: 0xe7e0fe, fill: 0xe5e7f4, hum: 0.018 },
+  section: { wall: 0x9696a8, floor: 0x515362, trim: 0x37364a, light: 0xe7e0fe, fill: 0xe5e7f4, hum: 0.018 },
 };
 
 const environments = new WeakMap();
@@ -267,7 +267,7 @@ export function createLabArt({ id, title, width, depth, accent, scene, box, labe
     return {
       shadow,
       hum: style.hum,
-      footsteps: id === 'calibration' || id === 'memory' ? 'step_resilient' : 'step_hard',
+      footsteps: id === 'calibration' || id === 'section' ? 'step_resilient' : 'step_hard',
       updateDoor(state) {
         stateLight.material.color.setHex(state === 'locked' ? 0xffbc68 : 0x7ef2bc);
       },
