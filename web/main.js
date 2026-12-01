@@ -11,8 +11,8 @@ import { ScannerViewmodel } from './scanner-viewmodel.js?v=g4';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g3';
 import { Sound } from './sound.js';
-import { createLab, labs } from './labs.js?v=g5';
-import { StageManager } from './stage-manager.js?v=g5';
+import { createLab, labs } from './labs.js?v=occlusion';
+import { StageManager } from './stage-manager.js?v=g6a';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -35,6 +35,8 @@ const mapOpen = document.getElementById('map-open');
 const switchViewHint = document.querySelector('#switch-view-hint');
 const calibrationConfirm = document.querySelector('#calibration-confirm');
 const mapProjection = document.querySelector('#map-projection');
+const mapTop = document.querySelector('#map-top');
+const mapControlsHelp = document.querySelector('#map-controls-help');
 const mapFront = document.querySelector('#map-front');
 const mapReplay = document.querySelector('#map-replay');
 const endingTitle = document.querySelector('#ending-title');
@@ -75,6 +77,7 @@ const select = document.querySelector('#stage-select');
 const terminal = document.querySelector('#terminal');
 const entry = document.querySelector('#entry-code');
 const reply = document.querySelector('#reply');
+const terminalPrompt = document.querySelector('#terminal-prompt');
 const objective = document.querySelector('#objective');
 const fade = document.querySelector('#fade');
 let hint = 0;
@@ -108,7 +111,7 @@ try {
   audioFailed(error);
 }
 
-const campaign = ['calibration', 'dark', 'perspective'];
+const campaign = ['calibration', 'dark', 'occlusion', 'perspective'];
 const stages = new StageManager({
   canvas, controller, scan, sound,
   sequence: campaign,
@@ -198,13 +201,17 @@ function updateInterface() {
   mapBack.hidden = finished;
   mapReset.hidden = finished;
   mapReplay.hidden = !finished;
+  const room = stages.current?.room;
   const mapView = stages.current?.mapView;
   const orthographic = !!mapView?.viewerCamera.isOrthographicCamera;
   mapProjection.hidden = !mapView?.orthographicViewer || finished;
   mapProjection.textContent = orthographic ? '원근 보기' : '직교 보기';
   mapProjection.setAttribute('aria-pressed', String(orthographic));
+  mapTop.hidden = !mapView?.topViewer || finished;
+  mapTop.textContent = mapView?.topActive ? '자유 보기' : '상단 보기';
+  mapTop.setAttribute('aria-pressed', String(!!mapView?.topActive));
+  mapControlsHelp.textContent = mapView?.topActive ? '왼쪽부터 읽기' : '드래그 회전 · 휠 확대/축소';
   mapFront.hidden = !orthographic || hint < 2 || finished;
-  const room = stages.current?.room;
   switchViewHint.hidden = !!room?.digitalOnly;
   calibrationConfirm.hidden = !room?.calibration;
   calibrationConfirm.disabled = !(viewing && room?.observed && room.doorState === 'locked');
@@ -225,7 +232,8 @@ function updateInterface() {
   startButton.disabled = loading;
   mapOpen.disabled = !session.canStart;
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
-  if (mapView) mapView.controls.enabled = viewing;
+  if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
+  if (viewing && room?.topViewer) objective.textContent = room.instruction(hint);
   if (viewing && !finished && room?.orthographicViewer) {
     objective.textContent = hint === 0 ? '막대 ' + room.clueCount + '/10 · H 힌트' : room.instruction(hint);
   }
@@ -361,6 +369,12 @@ mapProjection.addEventListener('click', () => {
   updateInterface();
   canvas.focus({ preventScroll: true });
 });
+mapTop.addEventListener('click', () => {
+  const view = stages.current.mapView;
+  view.setTop(!view.topActive);
+  updateInterface();
+  canvas.focus({ preventScroll: true });
+});
 mapFront.addEventListener('click', () => {
   stages.current.mapView.setOrthographic(true, true);
   canvas.focus({ preventScroll: true });
@@ -397,8 +411,8 @@ window.addEventListener('keydown', (event) => {
   }
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();
   const lab = stages.current?.room;
-  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && lab?.orthographicViewer && !finished))) {
-    hint = (hint + 1) % (lab?.orthographicViewer ? 3 : 2);
+  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && (lab?.orthographicViewer || lab?.topViewer) && !finished))) {
+    hint = (hint + 1) % (lab?.topViewer ? 4 : lab?.orthographicViewer ? 3 : 2);
     updateInterface();
     return;
   }
@@ -419,6 +433,8 @@ window.addEventListener('keydown', (event) => {
       suspendPlay();
       entry.value = '';
       reply.textContent = '';
+      terminalPrompt.textContent = lab.terminalPrompt ?? '';
+      terminalPrompt.hidden = !lab.terminalPrompt;
       terminal.showModal();
       updateInterface();
       entry.focus();

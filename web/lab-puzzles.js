@@ -135,3 +135,57 @@ export function perspectivePuzzle(box) {
     },
   };
 }
+
+const boothDigits = [
+  { digit: '7', x: -2.65, z: -1.45, opening: '+z', color: 0xffb957, strokes: 'abc' },
+  { digit: '2', x: 0, z: 1.28, opening: '-x', color: 0x79ead8, strokes: 'abged' },
+  { digit: '4', x: 2.65, z: -0.72, opening: '-z', color: 0xc9a5ff, strokes: 'fgbc' },
+];
+
+export function occlusionPuzzle(box) {
+  const boardHeight = 0.85;
+  const strokeHeight = 0.075;
+  const wallHeight = 1.86;
+  const offset = 0.82;
+  const clues = boothDigits.map(({ digit, x, z, opening, color, strokes }) => {
+    const wallColor = 0x35535d;
+    for (const sign of [-1, 1]) {
+      if (opening !== (sign === -1 ? '-x' : '+x')) {
+        box(x + sign * offset, wallHeight / 2, z, 0.13, wallHeight, 1.74, wallColor, true);
+      }
+      if (opening !== (sign === -1 ? '-z' : '+z')) {
+        box(x, wallHeight / 2, z + sign * offset, 1.74, wallHeight, 0.13, wallColor, true);
+      }
+    }
+    box(x, boardHeight / 2, z, 1.04, boardHeight, 1.18, 0x25323b, true);
+    const sections = [...strokes].map(id => {
+      const [u, v, width, height] = segments[id];
+      const cx = x + u * 0.84;
+      const cz = z - v * 0.52;
+      const w = width * 0.84;
+      const d = id === 'a' || id === 'g' || id === 'd' ? 0.128 : height * 0.52;
+      box(cx, boardHeight + strokeHeight / 2, cz, w, strokeHeight, d, color, true);
+      return clue(id, 9, (px, py, pz) => Math.abs(px - cx) < w / 2 + 0.002 && Math.abs(pz - cz) < d / 2 + 0.002);
+    });
+    const sectionAt = (px, py, pz) => {
+      if (Math.abs(py - (boardHeight + strokeHeight)) > 0.006 || Math.abs(px - x) > 0.42 || Math.abs(pz - z) > 0.45) return undefined;
+      return sections.find(section => section.contains(px, py, pz));
+    };
+    return { ...clue(digit, 30, (px, py, pz) => !!sectionAt(px, py, pz)), sections, sectionAt };
+  });
+
+  return {
+    clues,
+    code: boothDigits.map(booth => booth.digit).join(''),
+    topViewer: true,
+    clueReserve: 5000,
+    terminalPrompt: '기록된 기호를 위에서 왼쪽부터 읽어 입력하세요.',
+    instruction(ids, hint) {
+      const progress = '작업대 ' + ids.length + '/3';
+      if (hint === 3 || ids.length === 3) return progress + ' · Tab → 상단 보기 · 왼쪽부터 읽으세요.';
+      if (hint === 2) return progress + ' · 칸막이를 돌아 각 작업대의 열린 쪽에서 스캔하세요.';
+      if (hint === 1) return progress + ' · 칸막이가 다른 작업대의 단서를 가립니다.';
+      return progress + ' · 각 작업대의 돌출 숫자를 R로 스캔 · H 힌트';
+    },
+  };
+}

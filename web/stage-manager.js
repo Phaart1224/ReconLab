@@ -1,4 +1,4 @@
-import { MapView } from './map-view.js?v=g5';
+import { MapView } from './map-view.js?v=g6a';
 import { VoxelMap } from './mapper.js?v=g5';
 
 export class StageManager {
@@ -11,14 +11,14 @@ export class StageManager {
     this.sequence = sequence;
     this.completed = new Set();
     try {
-      const stored = localStorage.getItem('reconlab.completed.g5');
-      const legacy = stored === null ? JSON.parse(localStorage.getItem('reconlab.completed.g4') || '[]') : [];
-      const saved = stored === null
-        ? Array.isArray(legacy) ? legacy.filter(id => id === 'calibration' || id === 'dark') : []
-        : JSON.parse(stored);
-      for (const id of sequence) {
-        if (!Array.isArray(saved) || !saved.includes(id)) break;
-        this.completed.add(id);
+      const stored = localStorage.getItem('reconlab.completed.g6a');
+      const legacyG5 = localStorage.getItem('reconlab.completed.g5');
+      const legacyG4 = localStorage.getItem('reconlab.completed.g4');
+      const saved = JSON.parse(stored ?? legacyG5 ?? legacyG4 ?? '[]');
+      const legacyStages = stored === null && legacyG5 === null ? sequence.slice(0, 2)
+        : stored === null ? sequence.filter(id => id !== 'occlusion') : sequence;
+      if (Array.isArray(saved)) {
+        for (const id of legacyStages) if (saved.includes(id)) this.completed.add(id);
       }
     } catch { /* Storage is optional in embedded browsers. */ }
     this.current = null;
@@ -56,7 +56,7 @@ export class StageManager {
 
   initializeStage(id, room) {
     const map = new VoxelMap(undefined, room.voxelSize, room.clueReserve);
-    const mapView = new MapView(this.canvas, map, room.orthographicViewer);
+    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewer);
     this.current = { id, room, map, mapView };
     this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y);
     this.scan.attachStage(id, map, room);
@@ -73,7 +73,7 @@ export class StageManager {
     if (debug || stage?.room.doorState !== 'open' || stage.id !== this.continueId) return;
     this.completed.add(stage.id);
     try {
-      localStorage.setItem('reconlab.completed.g5', JSON.stringify([...this.completed]));
+      localStorage.setItem('reconlab.completed.g6a', JSON.stringify([...this.completed]));
     } catch { /* In-memory progress still works. */ }
   }
 

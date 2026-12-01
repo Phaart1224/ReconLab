@@ -8,9 +8,11 @@ const ORTHO_HEIGHT = 4.4;
 const PATH_ROTATION = 8 * Math.PI / 180;
 
 export class MapView {
-  constructor(canvas, map, orthographicViewer = false) {
+  constructor(canvas, map, orthographicViewer = false, topViewer = false) {
     this.map = map;
     this.orthographicViewer = orthographicViewer;
+    this.topViewer = topViewer;
+    this.topActive = false;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x141b24);
     const aspect = DISPLAY_WIDTH / DISPLAY_HEIGHT;
@@ -19,6 +21,13 @@ export class MapView {
     this.orthoCamera = orthographicViewer ? new THREE.OrthographicCamera(
       -ORTHO_HEIGHT * aspect / 2, ORTHO_HEIGHT * aspect / 2, ORTHO_HEIGHT / 2, -ORTHO_HEIGHT / 2, 0.1, 60,
     ) : null;
+    this.topCamera = topViewer ? new THREE.OrthographicCamera(-5.15, 5.15, 5.15 / aspect, -5.15 / aspect, 0.08, 12) : null;
+    if (this.topCamera) {
+      // Start below the ceiling and keep -Z at the top of the display.
+      this.topCamera.position.set(0, 2.48, 0);
+      this.topCamera.up.set(0, 0, -1);
+      this.topCamera.lookAt(0, 0, 0);
+    }
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(0, 1, -0.5);
     if (orthographicViewer) {
@@ -128,7 +137,7 @@ export class MapView {
   }
 
   get viewerCamera() {
-    return this.controls.object;
+    return this.topActive ? this.topCamera : this.controls.object;
   }
 
   setOrthographic(enabled, front = false) {
@@ -141,6 +150,12 @@ export class MapView {
     camera.zoom = 1;
     camera.updateProjectionMatrix();
     this.controls.update();
+    this.viewerDirty = true;
+  }
+
+  setTop(enabled) {
+    if (!this.topCamera) return;
+    this.topActive = enabled;
     this.viewerDirty = true;
   }
 
@@ -190,9 +205,9 @@ export class MapView {
     this.highlightStrength.value = reducedMotion ? 0 : 1;
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
-    this.viewerHelpers.visible = viewing && !this.orthographicViewer;
+    this.viewerHelpers.visible = viewing && !this.orthographicViewer && !this.topViewer;
     this.pointMaterial.size = camera.isOrthographicCamera
-      ? this.map.voxelSize * DISPLAY_HEIGHT * camera.zoom / ORTHO_HEIGHT
+      ? this.map.voxelSize * DISPLAY_HEIGHT * camera.zoom / (camera.top - camera.bottom)
       : this.map.voxelSize;
     renderer.render(this.scene, camera);
   }
