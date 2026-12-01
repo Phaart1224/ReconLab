@@ -7,6 +7,13 @@ const PATH_DISTANCE = 0.2;
 const ORTHO_HEIGHT = 4.4;
 const PATH_ROTATION = 8 * Math.PI / 180;
 
+function tintPoints(color) {
+  return `
+    float brightness = 0.1 + 0.9 * sqrt(dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+    vColor.rgb = mix(vColor.rgb, vec3(${color}) * brightness, compareTint);
+  `;
+}
+
 export class MapView {
   constructor(canvas, map, orthographicViewer = false, topViewer = false) {
     this.map = map;
@@ -63,24 +70,30 @@ export class MapView {
     });
     this.pointTime = { value: 0 };
     this.highlightStrength = { value: 1 };
+    this.compareTint = { value: 0 };
+    this.archiveMode = 'B';
     pointMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.pointTime = this.pointTime;
       shader.uniforms.highlightStrength = this.highlightStrength;
+      shader.uniforms.compareTint = this.compareTint;
       shader.vertexShader = `
         uniform float pointTime;
         uniform float highlightStrength;
+        uniform float compareTint;
         attribute float createdAt;
         ${shader.vertexShader.replace('#include <color_vertex>', `
           #include <color_vertex>
           float age = max(0.0, pointTime - createdAt);
           float flash = exp(-age / 0.34) * highlightStrength;
           vColor.rgb = mix(vColor.rgb, vec3(0.025, 0.72, 0.88), flash);
+          ${tintPoints('1.0, 0.51, 0.075')}
         `)}
       `;
     };
     this.pointMaterial = pointMaterial;
     const points = new THREE.Points(this.pointGeometry, pointMaterial);
     points.frustumCulled = false;
+    this.points = points;
     this.scene.add(points);
 
     this.pathGeometry = new THREE.BufferGeometry();
@@ -153,6 +166,36 @@ export class MapView {
     this.viewerDirty = true;
   }
 
+  saveArchive() {
+    if (this.archivePoints || !this.map.size) return false;
+    const range = this.map.size * 3;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.map.positions.slice(0, range), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(this.map.colors.slice(0, range), 3));
+    const material = new THREE.PointsMaterial({ size: this.map.voxelSize, vertexColors: true });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.compareTint = this.compareTint;
+      shader.vertexShader = 'uniform float compareTint;\n' + shader.vertexShader.replace(
+        '#include <color_vertex>',
+        '#include <color_vertex>\n' + tintPoints('0.12, 0.78, 1.0'),
+      );
+    };
+    this.archivePoints = new THREE.Points(geometry, material);
+    this.archivePoints.visible = false;
+    this.scene.add(this.archivePoints);
+    this.camera.position.set(0, 1.45, 4.1);
+    this.controls.target.set(0, 1.45, -1.1);
+    this.controls.update();
+    this.viewerDirty = true;
+    return true;
+  }
+
+  setArchiveMode(mode) {
+    if (!this.archivePoints || !['A', 'B', 'compare'].includes(mode)) return;
+    this.archiveMode = mode;
+    this.viewerDirty = true;
+  }
+
   setTop(enabled) {
     if (!this.topCamera) return;
     this.topActive = enabled;
@@ -205,10 +248,18 @@ export class MapView {
     this.highlightStrength.value = reducedMotion ? 0 : 1;
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
-    this.viewerHelpers.visible = viewing && !this.orthographicViewer && !this.topViewer;
+    this.viewerHelpers.visible = viewing && !this.orthographicViewer && !this.topViewer && !this.archivePoints;
     this.pointMaterial.size = camera.isOrthographicCamera
       ? this.map.voxelSize * DISPLAY_HEIGHT * camera.zoom / (camera.top - camera.bottom)
       : this.map.voxelSize;
+    if (this.archivePoints) {
+      const comparing = viewing && this.archiveMode === 'compare';
+      this.points.visible = !viewing || this.archiveMode !== 'A';
+      this.archivePoints.visible = viewing && this.archiveMode !== 'B';
+      this.compareTint.value = comparing ? 1 : 0;
+      this.pointMaterial.size *= viewing ? 1.55 : 1;
+      this.archivePoints.material.size = this.pointMaterial.size;
+    }
     renderer.render(this.scene, camera);
   }
 }

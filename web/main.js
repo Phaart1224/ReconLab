@@ -6,13 +6,13 @@ import {
 import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js?v=g4';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=g4';
 import { createIndoorScene, createTestScene } from './indoor.js';
-import { ScanSession } from './scan.js?v=g4';
+import { ScanSession } from './scan.js?v=g6b';
 import { ScannerViewmodel } from './scanner-viewmodel.js?v=g4';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g3';
 import { Sound } from './sound.js';
-import { createLab, labs } from './labs.js?v=occlusion';
-import { StageManager } from './stage-manager.js?v=g6a';
+import { createLab, labs } from './labs.js?v=g6b';
+import { StageManager } from './stage-manager.js?v=g6b';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -35,6 +35,9 @@ const mapOpen = document.getElementById('map-open');
 const switchViewHint = document.querySelector('#switch-view-hint');
 const calibrationConfirm = document.querySelector('#calibration-confirm');
 const mapProjection = document.querySelector('#map-projection');
+const archiveControls = document.querySelector('#archive-controls');
+const archiveLegend = document.querySelector('#archive-legend');
+const archiveButtons = [...archiveControls.querySelectorAll('button')];
 const mapTop = document.querySelector('#map-top');
 const mapControlsHelp = document.querySelector('#map-controls-help');
 const mapFront = document.querySelector('#map-front');
@@ -111,7 +114,7 @@ try {
   audioFailed(error);
 }
 
-const campaign = ['calibration', 'dark', 'occlusion', 'perspective'];
+const campaign = ['calibration', 'dark', 'occlusion', 'perspective', 'memory'];
 const stages = new StageManager({
   canvas, controller, scan, sound,
   sequence: campaign,
@@ -171,16 +174,20 @@ const isPlaying = () => session.mode === SessionMode.PLAY && isLocked() && !docu
 const isViewing = () => finished || session.mode === SessionMode.VIEWER;
 
 function updateScanHud() {
-  const map = stages.current?.map;
+  const stage = stages.current;
+  const map = stage?.map;
   const points = map?.size ?? 0;
   let label = captureFailed ? '스캔 오류' : scanLabels[scan.state];
   if (scanner.inspecting) label = scan.state === 'paused' ? '장비 확인 · 스캔 일시정지' : '장비 확인';
   else if (scanner.status(scan.state, captureFailed) === 'raising') label = '스캔 준비 중';
   else if (isPlaying() && scan.state === 'paused' && !scanner.scanRequested) label += captureFailed ? ' · R 재시도' : ' · R 재개';
   if (scanState.textContent !== label) scanState.textContent = label;
-  scanCount.textContent = `프레임 ${formatCount.format(scan.frames)} · 점 ${formatCount.format(points)}`;
+  const archived = isViewing() && stage?.mapView.archiveMode === 'A' ? stage.mapView.archivePoints : null;
+  scanCount.textContent = archived
+    ? `기록 A · 점 ${formatCount.format(archived.geometry.attributes.position.count)}`
+    : `프레임 ${formatCount.format(scan.frames)} · 점 ${formatCount.format(points)}`;
   scanLimit.hidden = !map || points < map.capacity;
-  previews.hidden = finished || scan.frames === 0 || !isViewing();
+  previews.hidden = finished || scan.frames === 0 || !isViewing() || !!stages.current?.mapView.archivePoints;
   mapEmpty.hidden = points > 0;
   mapReset.disabled = scan.frames === 0;
 }
@@ -203,6 +210,11 @@ function updateInterface() {
   mapReplay.hidden = !finished;
   const room = stages.current?.room;
   const mapView = stages.current?.mapView;
+  archiveControls.hidden = !(viewing && mapView?.archivePoints && room?.observed);
+  archiveLegend.hidden = mapView?.archiveMode !== 'compare';
+  for (const button of archiveButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.archive === mapView?.archiveMode));
+  }
   const orthographic = !!mapView?.viewerCamera.isOrthographicCamera;
   mapProjection.hidden = !mapView?.orthographicViewer || finished;
   mapProjection.textContent = orthographic ? '원근 보기' : '직교 보기';
@@ -233,6 +245,10 @@ function updateInterface() {
   mapOpen.disabled = !session.canStart;
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
   if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
+  if (viewing && room?.archive) {
+    objective.textContent = archiveControls.hidden ? room.instruction(hint)
+      : '보관 기록 · 이동한 물체가 A에 있던 칸을 확인하세요.';
+  }
   if (viewing && room?.topViewer) objective.textContent = room.instruction(hint);
   if (viewing && !finished && room?.orthographicViewer) {
     objective.textContent = hint === 0 ? '막대 ' + room.clueCount + '/10 · H 힌트' : room.instruction(hint);
@@ -253,6 +269,7 @@ function suspendPlay() {
 function openViewer() {
   if (!session.canStart && !isPlaying()) return;
   const stage = stages.current;
+  if (stage.room.archive?.changing) return;
   stage.mapView.viewerDirty = true;
   session.openViewer();
   suspendPlay();
@@ -275,17 +292,45 @@ function resetMap() {
   scan.reset();
   scanner.reset();
   stages.current?.room.resetObservations?.();
+  stages.current?.mapView.setArchiveMode('B');
   stages.current?.mapView.reset();
   preview.reset();
   captureFailed = false;
 }
 
 function toggleScan() {
-  if (!isPlaying()) return;
+  if (!isPlaying() || stages.current.room.archive?.changing) return;
   captureFailed = false;
   scanner.scanRequested = !scanner.scanRequested;
   if (!scanner.scanRequested) pauseCapture();
   updateScanHud();
+}
+
+async function recordArchive(stage) {
+  const { room, mapView } = stage;
+  const { archive } = room;
+  if (!archive || archive.changing || archive.epoch !== 'A') return;
+  if (!room.observed || !mapView.saveArchive()) {
+    archive.blockedUntil = performance.now() + 1800;
+    return;
+  }
+
+  archive.changing = true;
+  pauseCapture();
+  scanner.reset();
+  sound?.play('move', null, 0.3);
+  fade.classList.add('archive-shift');
+  try {
+    // Capture runs on this thread. Nothing can add to A while the scene changes.
+    await new Promise(resolve => setTimeout(resolve, 460));
+    if (stages.current !== stage) return;
+    archive.moveObjects();
+    room.scene.updateMatrixWorld(true);
+    resetMap();
+  } finally {
+    archive.changing = false;
+    fade.classList.remove('archive-shift');
+  }
 }
 
 function pauseCapture() {
@@ -363,6 +408,13 @@ canvas.addEventListener('click', () => {
 });
 mapOpen.addEventListener('click', openViewer);
 mapBack.addEventListener('click', closeViewer);
+for (const button of archiveButtons) {
+  button.addEventListener('click', () => {
+    if (archiveControls.hidden) return;
+    stages.current.mapView.setArchiveMode(button.dataset.archive);
+    updateInterface();
+  });
+}
 mapProjection.addEventListener('click', () => {
   const view = stages.current.mapView;
   view.setOrthographic(!view.viewerCamera.isOrthographicCamera);
@@ -411,7 +463,7 @@ window.addEventListener('keydown', (event) => {
   }
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();
   const lab = stages.current?.room;
-  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && (lab?.orthographicViewer || lab?.topViewer) && !finished))) {
+  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing() && (lab?.orthographicViewer || lab?.topViewer || lab?.archive) && !finished))) {
     hint = (hint + 1) % (lab?.topViewer ? 4 : lab?.orthographicViewer ? 3 : 2);
     updateInterface();
     return;
@@ -426,7 +478,7 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (!isPlaying()) return;
-  if (event.code === 'KeyE' && !event.repeat && lab?.target) {
+  if (event.code === 'KeyE' && !event.repeat && lab?.target && !lab.archive?.changing) {
     const target = lab.target(displayCamera, session.worldMode === WorldMode.DIGITAL);
     if (target === 'keypad') {
       session.mode = SessionMode.TERMINAL;
@@ -438,6 +490,8 @@ window.addEventListener('keydown', (event) => {
       terminal.showModal();
       updateInterface();
       entry.focus();
+    } else if (target === 'archive') {
+      void recordArchive(stages.current);
     } else if (target !== null && lab.activateSwitch(target)) {
       sound?.play('move', null, 0.33);
     }
@@ -546,7 +600,7 @@ async function exitLab(stage) {
     endingTitle.textContent = campaign.includes(stage.id) ? '시설 탈출 완료 · 마지막 복원 기록' : '실험실 완료 · 마지막 복원 기록';
     objective.textContent = '';
     session.restart();
-    // Keep only this lab's scan and let the player orbit it from the ending.
+    stage.mapView.setArchiveMode('B');
     stage.mapView.viewerDirty = true;
     updateInterface();
     mapReplay.focus();
@@ -573,8 +627,16 @@ renderer.setAnimationLoop((time) => {
       const room = stage.room;
       if (room.advance(dt, controller.root)) { void exitLab(stage); return; }
       const target = room.target(displayCamera, session.worldMode === WorldMode.DIGITAL);
-      const action = target === 'keypad' ? 'E · 단말기 사용'
-        : target !== null ? 'E · 전원 스위치 켜기' : room.instruction(hint);
+      let action = room.instruction(hint);
+      if (room.archive?.changing) {
+        action = '기록 A 저장 중 · 물체를 이동하고 있습니다.';
+      } else if (target === 'archive') {
+        action = time < (room.archive.blockedUntil ?? 0) ? '선반 아홉 칸을 먼저 스캔하세요.' : 'E · 기록 A 저장';
+      } else if (target === 'keypad') {
+        action = 'E · 단말기 사용';
+      } else if (target !== null) {
+        action = 'E · 전원 스위치 켜기';
+      }
       if (room.digitalOnly && controller.bumped && time >= nextBumpSoundAt) {
         nextBumpSoundAt = time + 650;
         sound?.play('move', null, 0.11);

@@ -125,6 +125,7 @@ export function perspectivePuzzle(box) {
   return {
     clues,
     orthographicViewer: true,
+    code: '25',
     clueReserve: 10000,
     instruction(ids, hint) {
       const progress = '막대 ' + ids.length + '/10';

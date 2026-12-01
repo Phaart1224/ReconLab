@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css?v=g5">
+  <link rel="stylesheet" href="./styles.css?v=g6b">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -46,6 +46,12 @@
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
       <button id="map-front" type="button" hidden>정면</button>
+      <div id="archive-controls" role="group" aria-label="복원 기록" hidden>
+        <button type="button" data-archive="A" aria-pressed="false">A 이전</button>
+        <button type="button" data-archive="B" aria-pressed="true">B 현재</button>
+        <button type="button" data-archive="compare" aria-pressed="false">비교</button>
+        <span id="archive-legend" hidden><span>A 청록</span><span>B 호박색</span></span>
+      </div>
       <button id="map-replay" type="button" hidden>다시 플레이</button>
       <button id="map-back" type="button">보행으로 돌아가기</button>
       <button id="map-reset" type="button" disabled>복원 초기화</button>
@@ -96,7 +102,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js?v=occlusion').catch((error) => {
+    import('./main.js?v=g6b').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));

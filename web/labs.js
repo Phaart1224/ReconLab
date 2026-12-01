@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { archivePuzzle } from './archive-puzzle.js?v=g6b';
 import { VOXEL_SIZE } from './config.js';
 import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=occlusion';
 
@@ -6,11 +7,11 @@ export const labs = [
   { id: 'calibration', title: 'Calibration Room', width: 15, depth: 15, accent: 0x438e85 },
   { id: 'dark', title: 'Dark Chamber', width: 10, depth: 10, accent: 0xbc8740 },
   { id: 'occlusion', title: 'Occlusion Lab', width: 10, depth: 10, accent: 0xad684e },
-  { id: 'perspective', title: 'Perspective Lab', width: 12, depth: 10, accent: 0x527ea9, code: '25' },
-  { id: 'memory', title: 'Memory Archive', width: 8, depth: 8, accent: 0x88739d, code: '75' },
+  { id: 'perspective', title: 'Perspective Lab', width: 12, depth: 10, accent: 0x527ea9 },
+  { id: 'memory', title: 'Memory Archive', width: 8, depth: 8, accent: 0x88739d },
 ];
 
-export function createLab({ id, title, width, depth, accent, code }) {
+export function createLab({ id, title, width, depth, accent }) {
   const voxelSize = id === 'calibration' ? 0.04 : VOXEL_SIZE;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x202c34);
@@ -27,17 +28,17 @@ export function createLab({ id, title, width, depth, accent, code }) {
     if (solid) colliders.push({ type:'box', lo:[x-w/2,z-d/2], hi:[x+w/2,z+d/2], minY:y-h/2, height:y+h/2 });
     return mesh;
   }
-  function label(text, x, y, z, w, h) {
+  function label(text, x, y, z, w, h, fontSize = 78) {
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
+    canvas.width = fontSize === 78 ? 512 : Math.round(128 * w / h);
     canvas.height = 128;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#153038';
-    ctx.fillRect(0,0,512,128);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#e6f5ee';
-    ctx.font = 'bold 78px sans-serif';
+    ctx.font = `bold ${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(text,256,92,482);
+    ctx.fillText(text, canvas.width / 2, fontSize === 78 ? 92 : 103, canvas.width - 18);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     textures.push(texture);
@@ -97,15 +98,11 @@ export function createLab({ id, title, width, depth, accent, code }) {
   const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label)
     : id === 'dark' ? darkPuzzle(box, relief)
     : id === 'perspective' ? perspectivePuzzle(box)
-    : id === 'occlusion' ? occlusionPuzzle(box) : null;
-  const answer = puzzle?.code ?? code;
+    : id === 'occlusion' ? occlusionPuzzle(box)
+    : id === 'memory' ? archivePuzzle(scene, colliders, box, label) : null;
+  const answer = puzzle?.code;
   const keypad = answer ? box(1.48, 1.48, front + 0.21, 0.58, 0.70, 0.21, 0x31474d, true) : null;
   const screen = answer ? label('KEYPAD', 1.48, 1.55, front + 0.325, 0.53, 0.20) : null;
-  const plaque = answer && !puzzle ? label(answer, -1.55, 1.55, front + 0.16, 0.65, 0.32) : null;
-  const fixtures = {
-    memory: [[-2.7,-0.4,0.65,1.7,2.4],[2.7,-0.4,0.65,1.7,2.4]],
-  };
-  for (const [x,z,w,h,d] of fixtures[id] ?? []) box(x,h/2,z,w,h,d,accent,true);
   scene.add(new THREE.HemisphereLight(0xedf8ff,0x989184,1.8));
   const lamp = new THREE.PointLight(0xfff0da,70);
   lamp.position.set(0,2.95,0);
@@ -115,24 +112,22 @@ export function createLab({ id, title, width, depth, accent, code }) {
   const ray = new THREE.Raycaster();
   ray.far = 2.2;
   const forward = new THREE.Vector3();
-  const clues = puzzle?.clues ?? [{
-    id: 'plate', count: 16, voxels: new Set(),
-    contains: (x, y, z) => Math.abs(z - plaque.position.z) < 0.002
-      && Math.abs(x + 1.55) < 0.325 && Math.abs(y - 1.55) < 0.16,
-  }];
+  const clues = puzzle.clues;
   const observed = new Set();
   const isClue = (x, y, z) => clues.some(clue => clue.contains(x, y, z));
   const spawn = id === 'perspective'
     ? { x: -1.2, z: 3, yaw: -0.32 }
     : { x: 0, z: id === 'calibration' ? 2.5 : depth / 2 - 1, yaw: 0 };
   return {
-    scene, colliders, title, epoch: id === 'memory' ? 'A' : null, warnings: [], spawn,
+    scene, colliders, title, warnings: [], spawn,
     bounds:new THREE.Box3(new THREE.Vector3(-width/2,0,front),new THREE.Vector3(width/2,3.2,depth/2)),
     doorState:'locked', elapsed:0, failures:0,
     voxelSize,
     digitalOnly: !!puzzle?.digitalOnly,
     orthographicViewer: !!puzzle?.orthographicViewer,
     topViewer: !!puzzle?.topViewer,
+    archive: puzzle.archive,
+    get epoch() { return puzzle.archive?.epoch ?? null; },
     terminalPrompt: puzzle?.terminalPrompt,
     clueReserve: puzzle?.clueReserve,
     calibration: id === 'calibration',
@@ -141,9 +136,7 @@ export function createLab({ id, title, width, depth, accent, code }) {
     clueTotal: clues.length,
     instruction(hint) {
       if (this.doorState !== 'locked') return '시작 지점 반대편의 열린 출구로 이동하세요.';
-      if (puzzle) return puzzle.instruction([...observed], hint);
-      if (hint) return '출구 왼쪽 번호판을 스캔하고 오른쪽 단말기에 번호를 입력하세요.';
-      return this.observed ? '번호판 등록 완료 · 단말기로 이동' : '번호판을 스캔하세요 · H 도움말';
+      return puzzle.instruction([...observed], hint);
     },
     confirmCalibration() {
       if (!this.calibration || !this.observed || this.doorState !== 'locked') return false;
@@ -193,6 +186,7 @@ export function createLab({ id, title, width, depth, accent, code }) {
       const hit = ray.intersectObjects(scene.children, false)[0]?.object;
       if (!hit) return null;
       if (hit === keypad || hit === screen) return 'keypad';
+      if (this.epoch === 'A' && hit.userData.archiveConsole) return 'archive';
       const switchId = hit.userData.switchId;
       return observed.has(switchId) && !puzzle?.switched?.has(switchId) ? switchId : null;
     },
@@ -204,9 +198,11 @@ export function createLab({ id, title, width, depth, accent, code }) {
     submit(value) {
       if (this.doorState!=='locked') return '';
       if (!keypad) return '이 방에서는 번호를 입력하지 않습니다.';
+      if (this.archive && this.epoch !== 'B') return '먼저 기록 A를 저장하세요.';
       if (!this.observed) {
+        if (this.archive) return '이동 후 선반 아홉 칸을 다시 스캔하세요.';
         if (this.topViewer) return '세 작업대의 돌출 숫자를 모두 스캔하세요.';
-        return this.orthographicViewer ? '표시된 막대 10개를 먼저 스캔하세요.' : '먼저 번호판을 스캔하세요.';
+        return '표시된 막대 10개를 먼저 스캔하세요.';
       }
       if (value!==answer) { this.failures++; return '번호가 다릅니다.'; }
       this.doorState='unlocked';
@@ -225,13 +221,15 @@ export function createLab({ id, title, width, depth, accent, code }) {
       return this.doorState==='open' && Math.abs(player.x)<0.75 && player.z<front-0.2;
     },
     dispose() {
-      geometry.dispose();
-      for (const obj of scene.children) if (obj.isMesh && obj.geometry!==geometry) { obj.geometry.dispose(); if (obj.material.map) obj.material.dispose(); }
-      const shared = new Set(materials.values());
-      for (const obj of scene.children) {
-        if (obj.isMesh && obj.geometry === geometry && !shared.has(obj.material)) obj.material.dispose();
+      const geometries = new Set();
+      const usedMaterials = new Set(materials.values());
+      for (const object of scene.children) {
+        if (!object.isMesh) continue;
+        geometries.add(object.geometry);
+        usedMaterials.add(object.material);
       }
-      for (const mat of shared) mat.dispose();
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of usedMaterials) material.dispose();
       for (const tex of textures) tex.dispose();
       scene.clear();
     },

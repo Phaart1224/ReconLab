@@ -290,3 +290,10 @@ body {
 #reply { display:block; min-height:1.6em; color:#ffd095; }
 
 #ending-title { font-size: 17px; font-weight: 700; color: #c1f6e6; }
+
+#fade.archive-shift { opacity: .57; }
+#archive-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#archive-controls button[aria-pressed="true"] { border-color: #b5e4d5; background: #375456; }
+#archive-legend { display: flex; gap: 8px; margin-inline: 4px; }
+#archive-legend span:first-child { color: #58d9f4; }
+#archive-legend span:last-child { color: #ffb45f; }

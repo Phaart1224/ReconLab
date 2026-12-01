@@ -44,7 +44,7 @@ export class ScanSession {
   }
 
   update(now, scene, camera, root) {
-    if (!this.map || this.state !== 'scanning' || now < this.nextCaptureAt) return null;
+    if (this.room?.archive?.changing || !this.map || this.state !== 'scanning' || now < this.nextCaptureAt) return null;
     this.nextCaptureAt = now + INTERVAL_MS;
     if (this.frames > 0 && now - this.lastCaptureAt < STILL_INTERVAL_MS
         && root.distanceToSquared(this.lastRoot) < MOVEMENT_THRESHOLD ** 2
@@ -64,6 +64,7 @@ export class ScanSession {
   }
 
   integrateFrame(frame) {
+    if (this.room?.archive?.changing) return null;
     if ((frame.epoch ?? null) !== (this.room?.epoch ?? null)) return null;
     if (!this.map || frame.stageId !== this.stageId || frame.generation !== this.generation || this.state !== 'scanning') {
       return null;

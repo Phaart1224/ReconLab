@@ -1,4 +1,4 @@
-import { MapView } from './map-view.js?v=g6a';
+import { MapView } from './map-view.js?v=g6b';
 import { VoxelMap } from './mapper.js?v=g5';
 
 export class StageManager {
@@ -11,12 +11,15 @@ export class StageManager {
     this.sequence = sequence;
     this.completed = new Set();
     try {
-      const stored = localStorage.getItem('reconlab.completed.g6a');
+      const stored = localStorage.getItem('reconlab.completed.g6b');
+      const legacyG6a = localStorage.getItem('reconlab.completed.g6a');
       const legacyG5 = localStorage.getItem('reconlab.completed.g5');
       const legacyG4 = localStorage.getItem('reconlab.completed.g4');
-      const saved = JSON.parse(stored ?? legacyG5 ?? legacyG4 ?? '[]');
-      const legacyStages = stored === null && legacyG5 === null ? sequence.slice(0, 2)
-        : stored === null ? sequence.filter(id => id !== 'occlusion') : sequence;
+      const saved = JSON.parse(stored ?? legacyG6a ?? legacyG5 ?? legacyG4 ?? '[]');
+      const legacyStages = stored !== null ? sequence
+        : legacyG6a !== null ? sequence.filter(id => id !== 'memory')
+        : legacyG5 !== null ? sequence.filter(id => id !== 'occlusion' && id !== 'memory')
+        : sequence.slice(0, 2);
       if (Array.isArray(saved)) {
         for (const id of legacyStages) if (saved.includes(id)) this.completed.add(id);
       }
@@ -73,7 +76,7 @@ export class StageManager {
     if (debug || stage?.room.doorState !== 'open' || stage.id !== this.continueId) return;
     this.completed.add(stage.id);
     try {
-      localStorage.setItem('reconlab.completed.g6a', JSON.stringify([...this.completed]));
+      localStorage.setItem('reconlab.completed.g6b', JSON.stringify([...this.completed]));
     } catch { /* In-memory progress still works. */ }
   }
 
