@@ -1,4 +1,4 @@
-import { calibrationPuzzle } from './lab-puzzles.js?v=p4';
+import { calibrationPuzzle } from './lab-puzzles.js?v=p5';
 import { RotaryDial } from './rotary-dial.js';
 
 export const ORIENTATION = { id: 'orientation', title: 'Orientation', width: 6, depth: 12, startZ: 5.0, accent: 0x438e85 };

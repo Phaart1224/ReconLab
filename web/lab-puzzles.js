@@ -1,4 +1,4 @@
-function clue(id, count, contains) {
+export function clue(id, count, contains) {
   return { id, count, contains, voxels: new Set() };
 }
 
@@ -137,7 +137,7 @@ export function darkPuzzle(box, relief, label) {
   };
 }
 
-const segments = {
+export const segments = {
   a: [0, 0.70, 0.82, 0.16],
   b: [0.37, 0.35, 0.16, 0.65],
   c: [0.37, -0.35, 0.16, 0.65],
@@ -176,95 +176,6 @@ export function perspectivePuzzle(box) {
       if (hint === 1) return progress + ' · 막대는 서로 다른 깊이에 있습니다. 옆으로 이동하며 스캔하세요.';
       if (ids.length === 10) return progress + ' · Tab 직교 보기에서 시점을 맞추고 투영을 등록하세요.';
       return progress + ' · R로 여러 위치에서 스캔 · H 힌트';
-    },
-  };
-}
-
-const boothDigits = [
-  { digit: '7', x: -2.65, z: -1.45, opening: '+z', color: 0xffb957, strokes: 'abc' },
-  { digit: '2', x: 0, z: 1.28, opening: '-x', color: 0x79ead8, strokes: 'abged' },
-  { digit: '4', x: 2.65, z: -0.72, opening: '-z', color: 0xc9a5ff, strokes: 'fgbc' },
-];
-
-export function occlusionPuzzle(box, label) {
-  const boardHeight = 0.85;
-  const strokeHeight = 0.075;
-  const onStroke = y => Math.abs(y - (boardHeight + strokeHeight)) <= 0.006;
-  const onTrack = y => Math.abs(y - 0.0495) < 0.020;
-  const onStart = y => Math.abs(y - 0.105) < 0.020;
-  const wallHeight = 1.86;
-  const offset = 0.82;
-  const clues = boothDigits.map(({ digit, x, z, opening, color, strokes }) => {
-    const wallColor = 0x35535d;
-    for (const sign of [-1, 1]) {
-      if (opening !== (sign === -1 ? '-x' : '+x')) {
-        box(x + sign * offset, wallHeight / 2, z, 0.13, wallHeight, 1.74, wallColor, true);
-      }
-      if (opening !== (sign === -1 ? '-z' : '+z')) {
-        box(x, wallHeight / 2, z + sign * offset, 1.74, wallHeight, 0.13, wallColor, true);
-      }
-    }
-    box(x, boardHeight / 2, z, 1.04, boardHeight, 1.18, 0x25323b, true);
-    const sections = [...strokes].map(id => {
-      const [u, v, width, height] = segments[id];
-      const cx = x + u * 0.84;
-      const cz = z - v * 0.52;
-      const w = width * 0.84;
-      const d = id === 'a' || id === 'g' || id === 'd' ? 0.128 : height * 0.52;
-      box(cx, boardHeight + strokeHeight / 2, cz, w, strokeHeight, d, color, true);
-      return clue(id, 9, (px, py, pz) => Math.abs(px - cx) < w / 2 + 0.002 && Math.abs(pz - cz) < d / 2 + 0.002);
-    });
-    const sectionAt = (px, py, pz) => {
-      if (!onStroke(py) || Math.abs(px - x) > 0.42 || Math.abs(pz - z) > 0.45) return undefined;
-      return sections.find(section => section.contains(px, py, pz));
-    };
-    return { ...clue(digit, 30, (px, py, pz) => !!sectionAt(px, py, pz)), sections, sectionAt };
-  });
-
-  // The circuit starts at the center booth, reaches the right booth, then loops to the left.
-  const path = [[-1.40, 1.28], [-1.40, -2.60], [2.65, -2.60], [2.65, -1.82],
-    [3.70, -1.82], [3.70, 2.52], [-2.65, 2.52], [-2.65, -0.16]];
-  for (let i = 1; i < path.length; i++) {
-    const [x1, z1] = path[i - 1], [x2, z2] = path[i];
-    box((x1 + x2) / 2, 0.025, (z1 + z2) / 2, Math.abs(x2 - x1) + 0.10, 0.049,
-      Math.abs(z2 - z1) + 0.10, 0xe9ad47);
-  }
-  box(-1.40, 0.053, 1.28, 0.36, 0.105, 0.36, 0xe9ad47);
-  const start = label('START', -1.78, 0.012, 1.69, 0.62, 0.26, 85);
-  start.rotation.x = -Math.PI / 2;
-  clues.push(clue('track-start', 5, (x, y, z) =>
-    onStart(y) && Math.abs(x + 1.40) < 0.15 && Math.abs(z - 1.28) < 0.15));
-  for (let i = 1; i < path.length; i++) {
-    const [x1, z1] = path[i - 1];
-    const [x2, z2] = path[i];
-    const count = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 1.4);
-    const sections = Array.from({ length: count }, (_, section) => {
-      const t = (section + 0.5) / count;
-      const x = x1 + (x2 - x1) * t;
-      const z = z1 + (z2 - z1) * t;
-      return clue(section, 4, (px, py, pz) => Math.abs(px - x) < 0.20 && Math.abs(pz - z) < 0.20);
-    });
-    const minX = Math.min(x1, x2) - 0.20, maxX = Math.max(x1, x2) + 0.20;
-    const minZ = Math.min(z1, z2) - 0.20, maxZ = Math.max(z1, z2) + 0.20;
-    const sectionAt = (x, y, z) => {
-      if (!onTrack(y) || x < minX || x > maxX || z < minZ || z > maxZ) return undefined;
-      return sections.find(section => section.contains(x, y, z));
-    };
-    clues.push({ ...clue('track-' + i, count * 4, (x, y, z) => !!sectionAt(x, y, z)), sections, sectionAt });
-  }
-  return {
-    clues,
-    evidenceHeight: y => onTrack(y) || onStart(y) || onStroke(y),
-    code: [1, 2, 0].map(index => boothDigits[index].digit).join(''),
-    topViewWidth: 14.2,
-    terminalPrompt: '상단 보기에서 START부터 노란 회로를 따라간 순서로 입력하세요.',
-    instruction(ids, hint) {
-      const scannedTrack = ids.filter(id => id.startsWith('track-')).length;
-      const progress = '작업대 ' + (ids.length - scannedTrack) + '/3 · 회로 ' + scannedTrack + '/' + path.length;
-      if (hint === 3 || ids.length === clues.length) return progress + ' · Tab → 상단 보기 · START에서 회로를 따라가세요.';
-      if (hint === 2 || ids.length - scannedTrack === 3) return progress + ' · 바닥의 노란 회로를 따라가며 스캔하세요.';
-      if (hint === 1) return progress + ' · 칸막이가 다른 작업대의 단서를 가립니다.';
-      return progress + ' · 각 작업대의 돌출 숫자를 R로 스캔 · H 힌트';
     },
   };
 }

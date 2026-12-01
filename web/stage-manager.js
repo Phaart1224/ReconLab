@@ -58,10 +58,18 @@ export class StageManager {
 
   initializeStage(id, room) {
     const map = new VoxelMap(undefined, room.voxelSize);
-    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth, id !== 'calibration');
+    const showCameraPath = id !== 'calibration' && id !== 'occlusion';
+    const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth, showCameraPath);
     if (room.tutorial) {
       mapView.camera.position.set(2.65, 2.2, 3.7);
       mapView.controls.target.set(0, 0.85, 0);
+      mapView.controls.update();
+      mapView.controls.saveState();
+    }
+    if (id === 'occlusion') {
+      mapView.topCamera.position.z = 0.8;
+      mapView.camera.position.set(4.4, 5, -6.25);
+      mapView.controls.target.set(-0.8, 0.5, -0.06);
       mapView.controls.update();
       mapView.controls.saveState();
     }

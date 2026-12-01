@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { sectionPuzzle } from './section-puzzle.js?v=wide';
 import { createLabArt, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { VOXEL_SIZE } from './config.js';
-import { darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=p4';
+import { darkPuzzle, perspectivePuzzle } from './lab-puzzles.js?v=p5';
+import { occlusionPuzzle } from './occlusion-puzzle.js';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js';
 import { signalCalibration } from './signal-calibration.js';
@@ -244,7 +245,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
       if (this.doorState!=='locked') return '';
       if (!keypad) return '이 방에서는 번호를 입력하지 않습니다.';
       if (!this.observed) {
-        return '세 작업대의 돌출 숫자와 바닥 회로를 먼저 스캔하세요.';
+        return puzzle.incompleteMessage?.([...observed]) ?? '퍼즐에 필요한 관측 기록이 부족합니다.';
       }
       if (value!==answer) { this.failures++; return '번호가 다릅니다.'; }
       this.doorState='unlocked';

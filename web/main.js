@@ -15,9 +15,9 @@ import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=p1';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=p4';
+import { createLab, labs } from './labs.js?v=p5';
 import { ORIENTATION } from './orientation.js';
-import { StageManager } from './stage-manager.js?v=p3';
+import { StageManager } from './stage-manager.js?v=p5';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -191,7 +191,7 @@ const levelDescriptions = {
   orientation: '장비를 받아 이동, 공간 복원, 복원 기록 관찰과 장치 조작을 익힙니다.',
   calibration: '세 모듈의 방향 기록을 복원해 상대 회전을 해석하고 중앙 콘솔에서 검증합니다.',
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
-  occlusion: '가림막 너머의 작업대와 바닥 회로를 관측합니다.',
+  occlusion: '가림막 너머 작업대와 배선 접합부를 관측합니다.',
   perspective: '흩어진 구조물을 복원해 시점에 따라 달라지는 형태를 읽습니다.',
   section: '높이별 단면을 비교해 이어진 관로를 찾습니다.',
 };
@@ -354,9 +354,10 @@ function updateInterface() {
   mapBack.hidden = finished;
   mapReset.hidden = finished;
   mapReplay.hidden = !finished;
-  const room = stages.current?.room;
+  const stage = stages.current;
+  const room = stage?.room;
   sound?.setAmbient(playing ? room?.art?.hum ?? 0 : 0);
-  const mapView = stages.current?.mapView;
+  const mapView = stage?.mapView;
   sectionControls.hidden = !(viewing && room?.sectionLayers);
   if (!sectionControls.hidden) {
     const selected = mapView.section?.id ?? '';
@@ -373,7 +374,9 @@ function updateInterface() {
   mapTop.hidden = !mapView?.topViewer || finished;
   mapTop.textContent = mapView?.topActive ? '자유 보기' : '상단 보기';
   mapTop.setAttribute('aria-pressed', String(!!mapView?.topActive));
-  mapControlsHelp.textContent = mapView?.topActive ? (room?.sectionLayers ? 'IN → 모서리 → OUT 순서로 클릭' : 'START에서 회로 따라가기') : '드래그 회전 · 휠 확대/축소';
+  mapControlsHelp.textContent = mapView?.topActive
+    ? (room?.sectionLayers ? 'IN → 모서리 → OUT 순서로 클릭' : '겹친 배선은 자유 보기에서 높이를 비교하세요')
+    : stage?.id === 'occlusion' ? '드래그 회전 · 우클릭 드래그 이동 · 휠 확대/축소' : '드래그 회전 · 휠 확대/축소';
   mapRegister.hidden = !(viewing && orthographic && room?.verifyProjection && !finished && room.doorState === 'locked');
   mapRegister.disabled = !(room?.observed && mapView?.projectionAligned());
   switchViewHint.hidden = !!room?.digitalOnly;
@@ -381,7 +384,6 @@ function updateInterface() {
   viewerKeyHint.hidden = !!room?.liveScan;
   document.querySelector('#viewer-key').hidden = viewerKeyHint.hidden;
   restartButton.hidden = !paused;
-  const stage = stages.current;
   const name = stage?.room.title ?? (fixture ? '거실 복원 실험' : '');
   const stageTitle = stage?.room.title ? `${stageNumber(stage.id)} / ${name}` : name;
   document.getElementById('pause-title').textContent = paused ? '일시정지' : name || '실험실 입장';
@@ -956,7 +958,7 @@ function updatePlayHud(room, target, time) {
   if (liveSignal.hidden !== !signal) liveSignal.hidden = !signal;
   let text = feedback ? puzzleFeedback : instruction;
   if (!debugStages) {
-    text = text.replace(/^(?:작업대 \d+\/\d+ · 회로 \d+\/\d+|막대 \d+\/\d+|분석 \d+\/\d+층) · /, '');
+    text = text.replace(/^(?:작업대 \d+\/\d+ · 접합부 \d+\/\d+|막대 \d+\/\d+|분석 \d+\/\d+층) · /, '');
   }
   if (objective.textContent !== text) objective.textContent = text;
   if (objective.hidden !== !showObjective) objective.hidden = !showObjective;
