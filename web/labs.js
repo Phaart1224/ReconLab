@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { archivePuzzle } from './archive-puzzle.js?v=g6b';
+import { createLabArt } from './lab-art.js?v=wall-trim';
 import { VOXEL_SIZE } from './config.js';
 import { calibrationPuzzle, darkPuzzle, perspectivePuzzle, occlusionPuzzle } from './lab-puzzles.js?v=occlusion';
 
@@ -23,6 +24,7 @@ export function createLab({ id, title, width, depth, accent }) {
     if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.78 }));
     const mesh = new THREE.Mesh(geometry, materials.get(color));
     mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
     mesh.scale.set(w, h, d);
     scene.add(mesh);
     if (solid) colliders.push({ type:'box', lo:[x-w/2,z-d/2], hi:[x+w/2,z+d/2], minY:y-h/2, height:y+h/2 });
@@ -77,37 +79,35 @@ export function createLab({ id, title, width, depth, accent }) {
   }
   const front = -depth/2;
   const side = (width-1.5)/2;
-  const exitWall = id === 'perspective' ? 0x344653 : 0xb9c5c3;
-  box(0,-0.08,-0.45,width,0.16,depth+0.9,0x646f74);
-  box(0,3.28,0,width,0.16,depth,0xc4cecc);
-  box(0,1.6,depth/2,width,3.2,0.18,0xadb9b8,true);
-  for (const sign of [-1,1]) {
-    box(sign*width/2,1.6,0,0.18,3.2,depth,0xa6b3b1,true);
-    box(sign*(0.75+side/2),1.6,front,side,3.2,0.18,exitWall,true);
-    box(sign*(0.75+side/2),1.05,front+0.10,side,0.10,0.04,accent);
+  const floor = box(0, -0.08, -0.45, width, 0.16, depth + 0.9, 0x646f74);
+  const ceiling = box(0, 3.28, 0, width, 0.16, depth, 0xc4cecc);
+  const walls = [{ mesh: box(0, 1.6, depth / 2, width, 3.2, 0.18, 0xadb9b8, true), span: width }];
+  for (const sign of [-1, 1]) {
+    walls.push({ mesh: box(sign * width / 2, 1.6, 0, 0.18, 3.2, depth, 0xa6b3b1, true), span: depth });
+    walls.push({ mesh: box(sign * (0.75 + side / 2), 1.6, front, side, 3.2, 0.18, 0xb9c5c3, true), span: side });
     box(sign*0.84,1.22,front+0.11,0.16,2.44,0.24,0x354950,true);
     box(sign*0.84,1.2,front-0.5,0.18,2.4,1,0x354950,true);
   }
   box(0,2.8,front,1.52,0.8,0.2,0x354950,true);
   const door = box(0,1.2,front,1.5,2.4,0.12,accent,true);
   const doorCollider = colliders.at(-1);
-  label(title,0,2.8,front+0.115,2.5,0.42);
   if (id === 'dark') {
     for (const x of [-0.86, 0.86]) box(x, 1.55, front + 0.239, 0.065, 1.16, 0.025, 0xf4be63);
   }
+  const puzzleStart = scene.children.length;
   const puzzle = id === 'calibration' ? calibrationPuzzle(box, relief, label)
     : id === 'dark' ? darkPuzzle(box, relief)
     : id === 'perspective' ? perspectivePuzzle(box)
     : id === 'occlusion' ? occlusionPuzzle(box)
     : id === 'memory' ? archivePuzzle(scene, colliders, box, label) : null;
+  for (const object of scene.children.slice(puzzleStart)) {
+    if (object.isMesh && !object.material.isMeshBasicMaterial) object.castShadow = true;
+  }
   const answer = puzzle?.code;
   const keypad = answer ? box(1.48, 1.48, front + 0.21, 0.58, 0.70, 0.21, 0x31474d, true) : null;
   const screen = answer ? label('KEYPAD', 1.48, 1.55, front + 0.325, 0.53, 0.20) : null;
-  scene.add(new THREE.HemisphereLight(0xedf8ff,0x989184,1.8));
-  const lamp = new THREE.PointLight(0xfff0da,70);
-  lamp.position.set(0,2.95,0);
-  scene.add(lamp);
-  box(0,3.17,0,2.2,0.06,0.5,0xffffff);
+  const { decorate } = createLabArt({ id, title, width, depth, accent, scene, box, label, textures });
+  const art = decorate(floor, ceiling, walls, door, keypad, screen);
   scene.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
   ray.far = 2.2;
@@ -123,6 +123,8 @@ export function createLab({ id, title, width, depth, accent }) {
     bounds:new THREE.Box3(new THREE.Vector3(-width/2,0,front),new THREE.Vector3(width/2,3.2,depth/2)),
     doorState:'locked', elapsed:0, failures:0,
     voxelSize,
+    art,
+    doorPosition: door.position.clone(),
     digitalOnly: !!puzzle?.digitalOnly,
     orthographicViewer: !!puzzle?.orthographicViewer,
     topViewer: !!puzzle?.topViewer,
@@ -185,7 +187,7 @@ export function createLab({ id, title, width, depth, accent }) {
       ray.set(camera.position, camera.getWorldDirection(forward));
       const hit = ray.intersectObjects(scene.children, false)[0]?.object;
       if (!hit) return null;
-      if (hit === keypad || hit === screen) return 'keypad';
+      if (hit === keypad || hit === screen || hit.userData.keypad) return 'keypad';
       if (this.epoch === 'A' && hit.userData.archiveConsole) return 'archive';
       const switchId = hit.userData.switchId;
       return observed.has(switchId) && !puzzle?.switched?.has(switchId) ? switchId : null;
@@ -209,7 +211,10 @@ export function createLab({ id, title, width, depth, accent }) {
       return '';
     },
     advance(dt,player) {
-      if (this.doorState==='unlocked') this.doorState='opening';
+      if (this.doorState === 'unlocked') {
+        this.doorState = 'opening';
+        art.updateDoor('opening');
+      }
       if (this.doorState==='opening') {
         this.elapsed=Math.min(1,this.elapsed+Math.min(dt,0.1)/0.85);
         door.position.x=1.62*THREE.MathUtils.smoothstep(this.elapsed,0,1);
@@ -225,12 +230,14 @@ export function createLab({ id, title, width, depth, accent }) {
       const usedMaterials = new Set(materials.values());
       for (const object of scene.children) {
         if (!object.isMesh) continue;
+        if (object.isInstancedMesh) object.dispose();
         geometries.add(object.geometry);
         usedMaterials.add(object.material);
       }
       for (const geometry of geometries) geometry.dispose();
       for (const material of usedMaterials) material.dispose();
       for (const tex of textures) tex.dispose();
+      art.shadow.dispose();
       scene.clear();
     },
   };

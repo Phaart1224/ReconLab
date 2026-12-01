@@ -7,11 +7,12 @@ import { FAST_KEYS, MOVE_KEYS, WalkingController } from './controller.js?v=g4';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=g4';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=g6b';
-import { ScannerViewmodel } from './scanner-viewmodel.js?v=g4';
+import { ScannerViewmodel } from './scanner-viewmodel.js?v=g7';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g3';
-import { Sound } from './sound.js';
-import { createLab, labs } from './labs.js?v=g6b';
+import { Sound } from './sound.js?v=g7';
+import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=wall-trim';
+import { createLab, labs } from './labs.js?v=wall-trim';
 import { StageManager } from './stage-manager.js?v=g6b';
 
 const viewport = document.getElementById('viewport');
@@ -69,6 +70,7 @@ viewport.append(canvas);
 const displayCamera = new THREE.PerspectiveCamera(
   CAMERA_VFOV, DISPLAY_WIDTH / DISPLAY_HEIGHT, CAMERA_NEAR, DISPLAY_CAMERA_FAR,
 );
+displayCamera.layers.enable(DISPLAY_ONLY_LAYER);
 const sensorCamera = new THREE.PerspectiveCamera(
   CAMERA_VFOV, SENSOR_WIDTH / SENSOR_HEIGHT, CAMERA_NEAR, SENSOR_CAMERA_FAR,
 );
@@ -106,7 +108,7 @@ function audioFailed(error) {
 }
 try {
   sound = new Sound();
-  sound.load(['step_hard', 'move']).catch((error) => {
+  sound.load(['step_hard', 'move', 'step_resilient', 'scan_start', 'scan_clue', 'solved', 'denied', 'door_slide', 'door_latch']).catch((error) => {
     if (sound.buffers.step_hard) console.warn('Scanner audio unavailable:', error);
     else audioFailed(error);
   });
@@ -119,7 +121,11 @@ const stages = new StageManager({
   canvas, controller, scan, sound,
   sequence: campaign,
   levels: {
-    ...Object.fromEntries(labs.map(lab => [lab.id, () => createLab(lab)])),
+    ...Object.fromEntries(labs.map(lab => [lab.id, async () => {
+      const room = createLab(lab);
+      await applyLabEnvironment(renderer, room);
+      return room;
+    }])),
     'living-room': (progress) => createIndoorScene(renderer, progress),
     'living-room-test': async () => {
       const room = createTestScene();
@@ -155,7 +161,7 @@ document.querySelector('#terminal-close').onclick = () => terminal.close();
 document.querySelector('#terminal-form').onsubmit = event => {
   event.preventDefault();
   const message = stages.current.room.submit(entry.value);
-  sound?.play('move', null, message ? 0.12 : 0.25);
+  sound?.play(message ? 'denied' : 'solved');
   if (message) {
     reply.textContent = message;
     entry.select();
@@ -209,6 +215,7 @@ function updateInterface() {
   mapReset.hidden = finished;
   mapReplay.hidden = !finished;
   const room = stages.current?.room;
+  sound?.setAmbient(playing ? room?.art?.hum ?? 0 : 0);
   const mapView = stages.current?.mapView;
   archiveControls.hidden = !(viewing && mapView?.archivePoints && room?.observed);
   archiveLegend.hidden = mapView?.archiveMode !== 'compare';
@@ -325,6 +332,7 @@ async function recordArchive(stage) {
     await new Promise(resolve => setTimeout(resolve, 460));
     if (stages.current !== stage) return;
     archive.moveObjects();
+    renderer.shadowMap.needsUpdate = true;
     room.scene.updateMatrixWorld(true);
     resetMap();
   } finally {
@@ -434,7 +442,7 @@ mapFront.addEventListener('click', () => {
 mapReplay.addEventListener('click', () => loadRoom(false, campaign[0]));
 calibrationConfirm.addEventListener('click', () => {
   if (!isViewing() || !stages.current.room.confirmCalibration()) return;
-  sound?.play('move', null, 0.28);
+  sound?.play('solved');
   closeViewer();
 });
 mapReset.addEventListener('click', () => {
@@ -493,7 +501,7 @@ window.addEventListener('keydown', (event) => {
     } else if (target === 'archive') {
       void recordArchive(stages.current);
     } else if (target !== null && lab.activateSwitch(target)) {
-      sound?.play('move', null, 0.33);
+      sound?.play(lab.doorState === 'unlocked' ? 'solved' : 'scan_clue');
     }
 
   } else if (MOVE_KEYS.has(event.code)) {
@@ -575,7 +583,8 @@ function captureFrame(stage) {
     const priorClues = stage.room.clueCount;
     const result = scan.update(performance.now(), stage.room.scene, sensorCamera, controller.root);
     if (!result) return;
-    if (stage.room.clueCount > priorClues) sound?.play('move', null, 0.29);
+    if (result.range) scanner.signalCapture();
+    if (stage.room.clueCount > priorClues) sound?.play('scan_clue');
     stage.mapView.addFrame(result.frame, result.range);
     preview.update(result.frame);
     updateScanHud();
@@ -625,7 +634,12 @@ renderer.setAnimationLoop((time) => {
     const stepped = controller.update(dt);
     if (stage.room.title) {
       const room = stage.room;
+      const priorDoor = room.doorState;
       if (room.advance(dt, controller.root)) { void exitLab(stage); return; }
+      if (priorDoor !== room.doorState) {
+        if (room.doorState === 'opening') sound?.play('door_slide', room.doorPosition);
+        if (room.doorState === 'open') sound?.play('door_latch', room.doorPosition);
+      }
       const target = room.target(displayCamera, session.worldMode === WorldMode.DIGITAL);
       let action = room.instruction(hint);
       if (room.archive?.changing) {
@@ -645,11 +659,11 @@ renderer.setAnimationLoop((time) => {
       if (objective.textContent !== text) objective.textContent = text;
     }
     sound?.setListener(displayCamera.position, displayCamera.quaternion);
-    if (stepped) sound?.play('step_hard', controller.root, FOOTSTEP_VOLUME);
+    if (stepped) sound?.play(stage.room.art?.footsteps ?? 'step_hard', controller.root, FOOTSTEP_VOLUME);
     scanner.update(dt, controller, reducedMotion);
     if (scanner.captureRequested && scan.state !== 'scanning') {
       scan.start();
-      sound?.play('move', null, 0.25);
+      sound?.play('scan_start');
       reticle.classList.add('scanning');
       updateScanHud();
     }

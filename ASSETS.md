@@ -52,6 +52,8 @@
 | `kenney-ui-audio` | Kenney UI Audio, https://kenney.nl/assets/ui-audio | 51 |
 | `opengameart-dog-sounds` | OpenGameArt "dog sounds" (pauliuw), "dog barking mono" (HaelDB) | 10 |
 
+ReconLab의 실험실에서는 번들에 포함된 Kenney Impact Sounds, Interface Sounds, Digital Audio(CC0)를 발소리, 스캔, 단말기, 문에 재사용합니다. 실제 파일과 음량은 `assets/sounds/sounds.json`에 기록했습니다.
+
 ## HDRI (Poly Haven, polyhaven.com)
 
 | 파일 | 내용 | 받은 곳 |

@@ -3,10 +3,10 @@ import { DISPLAY_HEIGHT, DISPLAY_WIDTH, MAX_DT } from './config.js';
 import { GLTFLoader } from './vendor/three-r170/loaders/GLTFLoader.js';
 
 const MODEL = new URL('../assets/scanner/rs01.glb', import.meta.url);
-const HIP = new THREE.Vector3(0.31, -0.22, -0.58);
+const HIP = new THREE.Vector3(0.32, -0.234, -0.60);
 const INSPECT = new THREE.Vector3(0.055, -0.17, -0.48);
-const RAISE_TIME = 0.21;
-const LOWER_TIME = 0.20;
+const RAISE_TIME = 0.235;
+const LOWER_TIME = 0.25;
 const INSPECT_TIME = 0.24;
 const WALL_RANGE = 0.65;
 const SCREEN_INTERVAL = 100;
@@ -71,6 +71,7 @@ export class ScannerViewmodel {
     this.inspect = 0;
     this.retract = 0;
     this.elapsed = 0;
+    this.signal = 0;
     this.mouse.set(0, 0);
     this.sway.set(0, 0);
   }
@@ -85,6 +86,10 @@ export class ScannerViewmodel {
     if (this.inspecting) return 'paused';
     if (this.scanRequested && this.inspect === 0 && this.raise < 1) return 'raising';
     return scanState === 'paused' ? 'paused' : 'ready';
+  }
+
+  signalCapture() {
+    this.signal = 1;
   }
 
   look(dx, dy) {
@@ -120,12 +125,18 @@ export class ScannerViewmodel {
   update(delta, controller, reducedMotion) {
     const dt = Math.min(delta, MAX_DT);
     this.elapsed += dt;
+    this.signal = Math.max(0, this.signal - dt * 5.2);
+    if (this.led) {
+      const active = this.screenStatus === 'scanning';
+      this.led.emissiveIntensity = this.screenStatus === 'paused' ? 0.10 : 0.48;
+      if (active && !reducedMotion) this.led.emissiveIntensity += 0.34 * this.signal;
+    }
     this.raise = this.scanRequested ? Math.min(1, this.raise + dt / RAISE_TIME) : Math.max(0, this.raise - dt / LOWER_TIME);
     this.inspect = this.inspecting ? Math.min(1, this.inspect + dt / INSPECT_TIME) : Math.max(0, this.inspect - dt / INSPECT_TIME);
     this.retract = THREE.MathUtils.damp(this.retract, 1 - this.wallDistance(controller.camera, controller.colliders) / WALL_RANGE, 16, dt);
 
     const blend = reducedMotion ? 1 : 1 - Math.exp(-13 * dt);
-    const mouseScale = reducedMotion ? 0 : 0.00022;
+    const mouseScale = reducedMotion ? 0 : 0.00018;
     const { clamp, lerp, smoothstep } = THREE.MathUtils;
     this.sway.x = lerp(this.sway.x, clamp(this.mouse.x * mouseScale, -0.035, 0.035), blend);
     this.sway.y = lerp(this.sway.y, clamp(this.mouse.y * mouseScale, -0.035, 0.035), blend);
@@ -140,8 +151,8 @@ export class ScannerViewmodel {
     const idle = reducedMotion ? 0 : Math.sin(this.elapsed * Math.PI * 0.7) * 0.002 * normal;
 
     this.rig.position.copy(HIP).lerp(INSPECT, inspected);
-    this.rig.position.x += Math.sin(phase) * 0.011 * walk - this.sway.x * 0.28 * normal;
-    this.rig.position.y += Math.sin(phase * 2) * 0.008 * walk + idle + 0.034 * raised * normal - 0.072 * tuck;
+    this.rig.position.x += Math.sin(phase) * 0.009 * walk - this.sway.x * 0.28 * normal;
+    this.rig.position.y += Math.sin(phase * 2) * 0.006 * walk + idle + 0.034 * raised * normal - 0.072 * tuck;
     this.rig.position.z += -0.038 * raised * normal + 0.16 * tuck;
     this.rig.rotation.set(
       lerp(0.05 - 0.12 * raised, -0.03, inspected) - 0.23 * tuck + this.sway.y * normal,

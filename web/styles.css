@@ -38,26 +38,30 @@ body {
   inset: 0;
   place-items: center;
   padding: 12px;
-  background: rgb(12 22 25 / 48%);
+  background: radial-gradient(ellipse at 50% 40%, rgb(11 20 26 / 15%), rgb(8 13 19 / 74%));
   pointer-events: none;
 }
 
 .walk-panel {
   box-sizing: border-box;
-  width: min(100%, 410px);
+  width: min(100%, 432px);
   max-height: 100%;
   overflow: auto;
-  padding: clamp(16px, 3vw, 32px);
-  background: #182528;
-  border: 1px solid #56696b;
+  padding: clamp(18px, 3vw, 34px);
+  background: linear-gradient(148deg, #1b303b 0%, #111b24 69%);
+  border: 1px solid #415661;
+  border-top: 2px solid #8fd8c6;
   border-radius: 12px;
+  box-shadow: 0 24px 72px rgb(3 8 12 / 54%);
   pointer-events: auto;
 }
 
 .walk-panel h1 {
   margin: 0 0 10px;
-  font-size: clamp(26px, 4vw, 40px);
-  letter-spacing: -0.04em;
+  font-size: clamp(32px, 5vw, 54px);
+  font-weight: 770;
+  letter-spacing: -0.065em;
+  line-height: 1;
 }
 
 .walk-panel p {
@@ -282,9 +286,8 @@ body {
 
 #fade { position:absolute; inset:0; background:#10171b; opacity:0; pointer-events:none; transition:opacity .2s; z-index:4; }
 #fade.active { opacity:1; pointer-events:auto; }
-#stage-choice { display:block; margin:12px 0; }
+#stage-choice { display: block; }
 #stage-select, #terminal button, #entry-code { padding:7px; font:inherit; }
-#terminal { color:inherit; background:#18282e; border:1px solid #69838a; border-radius:8px; }
 #terminal::backdrop { background:#10171bbc; }
 #digits { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:12px 0; }
 #reply { display:block; min-height:1.6em; color:#ffd095; }
@@ -297,3 +300,56 @@ body {
 #archive-legend { display: flex; gap: 8px; margin-inline: 4px; }
 #archive-legend span:first-child { color: #58d9f4; }
 #archive-legend span:last-child { color: #ffb45f; }
+
+.walk-panel h1 span {
+  display: block;
+  margin: 8px 0 20px;
+  font-size: 0.37em;
+  font-weight: 550;
+  letter-spacing: 0.045em;
+  color: #a1cbcd;
+}
+
+#walk-description {
+  font-weight: 650;
+}
+
+#stage-choice {
+  margin: 16px 0 10px;
+  color: #c9d7dc;
+  font-size: 13px;
+}
+
+#stage-select, #entry-code {
+  margin-left: 6px;
+  border: 1px solid #4a6570;
+  border-radius: 5px;
+  background: #0d1820;
+  color: #eff6f7;
+}
+
+#terminal {
+  color: inherit;
+  border: 1px solid #69838a;
+  border-radius: 8px;
+  padding: clamp(16px, 4vw, 28px);
+  background: linear-gradient(145deg, #203642, #101c27);
+  border-top: 2px solid #8fd8c6;
+  box-shadow: 0 18px 60px #071017;
+}
+
+#terminal button {
+  border: 1px solid #45606b;
+  border-radius: 5px;
+  background: #233944;
+  color: #edf6f6;
+  cursor: pointer;
+}
+
+#terminal button:hover {
+  background: #354f5b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fade { transition: none; }
+}

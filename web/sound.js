@@ -45,7 +45,7 @@ export class Sound {
   }
 
   async load(selectedRoles) {
-    const roles = await (await fetch(SOUNDS + 'sounds.json')).json();
+    const roles = await (await fetch(SOUNDS + 'sounds.json?v=g7')).json();
     const loader = new THREE.AudioLoader();
     for (const [role, r] of Object.entries(roles)) {
       if (role.startsWith('_') || (selectedRoles && !selectedRoles.includes(role))) continue;
@@ -89,8 +89,26 @@ export class Sound {
     v.play();
   }
 
+  setAmbient(volume) {
+    if (!this.ambient && volume > 0) {
+      const context = this.listener.context;
+      const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const wave = buffer.getChannelData(0);
+      for (let i = 0; i < wave.length; i++) {
+        const t = 2 * Math.PI * i / context.sampleRate;
+        wave[i] = 0.46 * Math.sin(55 * t) + 0.18 * Math.sin(92 * t) + Math.sin(110 * t) * (0.12 + 0.09 * Math.sin(1.5 * t));
+      }
+      this.ambient = new THREE.Audio(this.listener);
+      this.ambient.setBuffer(buffer).setLoop(true).setVolume(0).play();
+    }
+    if (!this.ambient) return;
+    const now = this.listener.context.currentTime;
+    this.ambient.gain.gain.setTargetAtTime(volume, now, 0.12);
+  }
+
   toggleMute() {
     this.muted = !this.muted;
+    this.listener.setMasterVolume(this.muted ? 0 : 1);
     if (this.muted) for (const v of this.voices) if (v.isPlaying) v.stop();
   }
 }

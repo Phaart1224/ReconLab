@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css?v=g6b">
+  <link rel="stylesheet" href="./styles.css?v=g7">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -59,7 +59,7 @@
     </div>
     <div id="walk-menu">
       <section class="walk-panel" aria-labelledby="walk-title">
-        <h1 id="walk-title">ReconLab: Beyond the Visible</h1>
+        <h1 id="walk-title">ReconLab <span>Beyond the Visible</span></h1>
         <p id="walk-description">거실에서 스캔하고 실제로 복원된 표면을 확인하세요.</p>
         <p class="controls">WASD 이동 · 마우스 시점 전환 · Shift 빠르게 걷기 · Space 점프</p>
         <label class="setting"><input id="head-bob" type="checkbox" checked> 보행 및 장비 흔들림 효과</label>
@@ -102,7 +102,7 @@
     const timeout = setTimeout(() => {
       status.textContent = '장면 로딩이 지연되고 있습니다. 페이지를 새로고침해 주세요.';
     }, 8000);
-    import('./main.js?v=g6b').catch((error) => {
+    import('./main.js?v=wall-trim').catch((error) => {
       console.error(error);
       status.textContent = error.message || '장면을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
     }).finally(() => clearTimeout(timeout));
