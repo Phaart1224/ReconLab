@@ -15,9 +15,9 @@ import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=revision-stage-4';
+import { createLab, labs } from './labs.js?v=perspective-controls';
 import { ORIENTATION } from './orientation.js?v=training-restored';
-import { StageManager } from './stage-manager.js?v=revision-stage-4';
+import { StageManager } from './stage-manager.js?v=forced-perspective';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -66,7 +66,6 @@ const switchViewHint = document.querySelector('#switch-view-hint');
 const mapProjection = document.querySelector('#map-projection');
 const mapTop = document.querySelector('#map-top');
 const mapControlsHelp = document.querySelector('#map-controls-help');
-const mapRegister = document.querySelector('#map-register');
 const recordControls = document.querySelector('#map-record-controls');
 const recordSelect = document.querySelector('#map-record-target');
 const sectionControls = document.querySelector('#map-section-controls');
@@ -199,7 +198,7 @@ const levelDescriptions = {
   calibration: '세 모듈의 방향 기록을 복원해 상대 회전을 해석하고 중앙 콘솔에서 검증합니다.',
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
   occlusion: '무너진 통로의 발판을 복원해 출구까지 건넙니다.',
-  perspective: '흩어진 구조물을 복원해 시점에 따라 달라지는 형태를 읽습니다.',
+  perspective: '원근감을 이용해 광학 장치를 조립합니다.',
   section: '높이별 단면을 비교해 이어진 관로를 찾습니다.',
 };
 const stageButtons = new Map();
@@ -391,8 +390,6 @@ function updateInterface() {
   mapControlsHelp.textContent = mapView?.topActive
     ? (room?.sectionLayers ? '클릭해서 관로 표시' : '상단 보기')
     : stage?.id === 'occlusion' ? '드래그 회전 · 우클릭 드래그 이동 · 휠 확대/축소' : '드래그 회전 · 휠 확대/축소';
-  mapRegister.hidden = !(viewing && orthographic && room?.verifyProjection && !finished && room.doorState === 'locked');
-  mapRegister.disabled = !(room?.observed && mapView?.projectionAligned());
   switchViewHint.hidden = !!room?.digitalOnly;
   document.querySelector('#switch-view-key').hidden = switchViewHint.hidden;
   viewerKeyHint.hidden = !!room?.liveScan;
@@ -417,10 +414,7 @@ function updateInterface() {
     objective.textContent = records?.length && !hint ? '복원 기록을 확인할 수 있습니다.' : room.instruction(hint);
   }
   if (viewing && room?.topViewer && !finished) objective.textContent = room.instruction(hint);
-  if (viewing && !finished && room?.orthographicViewer) {
-    objective.textContent = room.observed && hint === 0
-      ? '직교 보기에서 두 숫자가 똑바로 보이는 각도를 찾으세요.' : room.instruction(hint);
-  }
+  if (viewing && room?.carryRig && !finished) objective.textContent = room.instruction(hint);
   updateScanHud();
 }
 
@@ -499,6 +493,7 @@ function toggleInspect() {
 
 function interactionTarget(room) {
   if (scanner.inspecting && room.signalRouting?.canReset) return 'signal-reset';
+  if (room.carryRig?.active) return session.worldMode === WorldMode.REALITY ? 'perspective-mount' : null;
   return room.target(displayCamera, session.worldMode === WorldMode.DIGITAL, scan.state === 'scanning');
 }
 
@@ -683,6 +678,13 @@ canvas.addEventListener('wheel', event => {
     updateInterface();
   });
 }, { capture: true, passive: true });
+canvas.addEventListener('wheel', event => {
+  const rig = stages.current?.room.carryRig;
+  if (!isPlaying() || session.worldMode !== WorldMode.REALITY || !rig?.active) return;
+  event.preventDefault();
+  const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
+  rig.changeDistance(pixels);
+}, { passive: false });
 canvas.addEventListener('click', event => {
   if (isViewing()) {
     const stage = stages.current;
@@ -726,12 +728,6 @@ mapTop.addEventListener('click', () => {
   updateInterface();
   canvas.focus({ preventScroll: true });
 });
-mapRegister.addEventListener('click', () => {
-  const stage = stages.current;
-  if (!isViewing() || !stage.mapView.projectionAligned() || !stage.room.confirmProjection()) return;
-  sound?.play('solved');
-  closeViewer();
-});
 mapReplay.addEventListener('click', () => loadRoom(false, campaign[0]));
 mapReset.addEventListener('click', () => {
   resetMap();
@@ -766,7 +762,7 @@ window.addEventListener('keydown', (event) => {
   const lab = stages.current?.room;
   if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing()
     && (lab?.tutorial || stages.current?.id === 'calibration' || lab?.orthographicViewer || lab?.topViewer) && !finished))) {
-    hint = (hint + 1) % (lab?.topViewer ? 4 : lab?.orthographicViewer ? 3 : 2);
+    hint = hint ? 0 : 1;
     objectiveUntil = performance.now() + 10000;
     updateInterface();
     return;
@@ -813,13 +809,15 @@ window.addEventListener('keydown', (event) => {
     } else if (target !== null) {
       const message = lab.use(target, event.shiftKey ? -1 : 1);
       puzzleFeedback = message;
-      feedbackUntil = performance.now() + 1800;
+      feedbackUntil = performance.now() + (target === 'perspective-mount' ? 3200 : 1800);
       if (!message && target === 'training-pickup') {
         scanner.equip();
         renderer.shadowMap.needsUpdate = true;
         sound?.play('equip');
       } else if (!message && isDialAction(target)) {
         sound?.play('dial');
+      } else if (!message && target === 'perspective-mount' && lab.doorState === 'locked') {
+        sound?.play('door_latch');
       } else {
         sound?.play(message ? 'denied' : lab.doorState === 'unlocked' ? 'solved' : 'scan_clue');
       }
@@ -833,6 +831,12 @@ window.addEventListener('keydown', (event) => {
   } else if (event.code === 'Space') {
     event.preventDefault();
     if (!event.repeat && lab?.allowJump !== false) controller.jump();
+  } else if (lab?.carryRig?.active && !event.repeat && event.code === 'KeyT' && session.worldMode === WorldMode.REALITY) {
+    lab.carryRig.turn();
+    sound?.play('dial');
+  } else if (lab?.carryRig?.active && !event.repeat && event.code === 'KeyX') {
+    lab.carryRig.cancel();
+    sound?.play('select');
   } else if (event.code === 'KeyR' && !event.repeat) {
     toggleScan();
   } else if (event.code === 'KeyF' && !event.repeat) {
@@ -966,8 +970,9 @@ function updatePlayHud(room, target, time) {
   const action = target === 'signal-reset' ? '신호 재설정'
     : target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
     : target === 'training-pickup' ? 'RS-01 획득' : isDialAction(target) ? '다이얼 회전'
-      : target === 'signal-verify' ? '보정 검증'
-      : target !== null ? '패널 선택' : '';
+      : target === 'signal-verify' ? '보정 검증' : target === 'perspective-mount'
+        ? `장착 · ${room.carryRig.distance.toFixed(2)}m · 휠 ↑ 가까이 ↓ 멀리 · T 회전 · X 반환`
+        : target?.startsWith?.('perspective-pick-') ? '모듈 들기' : target !== null ? '패널 선택' : '';
   if (interactionLabel.textContent !== action) interactionLabel.textContent = action;
   if (interactionKey.textContent !== key) interactionKey.textContent = key;
   if (interaction.hidden !== !action) interaction.hidden = !action;
@@ -979,10 +984,7 @@ function updatePlayHud(room, target, time) {
   const signal = routing ? `신호 ${routing.current}   목표 ${routing.target}` : '';
   if (liveSignal.textContent !== signal) liveSignal.textContent = signal;
   if (liveSignal.hidden !== !signal) liveSignal.hidden = !signal;
-  let text = feedback ? puzzleFeedback : instruction;
-  if (!debugStages) {
-    text = text.replace(/^(?:작업대 \d+\/\d+ · 접합부 \d+\/\d+|막대 \d+\/\d+|분석 \d+\/\d+층) · /, '');
-  }
+  const text = feedback ? puzzleFeedback : instruction;
   if (objective.textContent !== text) objective.textContent = text;
   if (objective.hidden !== !showObjective) objective.hidden = !showObjective;
   if (missionTitle.hidden !== !showObjective) missionTitle.hidden = !showObjective;
@@ -999,7 +1001,6 @@ renderer.setAnimationLoop((time) => {
   if (isViewing()) {
     resolution.sample(time, stage.mapView.needsViewerRender(reducedMotion));
     stage.mapView.render(renderer, undefined, time, reducedMotion);
-    if (!mapRegister.hidden) mapRegister.disabled = !(stage.room.observed && stage.mapView.projectionAligned());
     return;
   }
   const playing = isPlaying();
@@ -1031,6 +1032,7 @@ renderer.setAnimationLoop((time) => {
         }
         if (room.doorState === 'open') sound?.play('door_latch', room.doorPosition);
       }
+      room.carryRig?.update(displayCamera);
       const target = interactionTarget(room);
       updatePlayHud(room, target, time);
       if (room.digitalOnly && controller.bumped && time >= nextBumpSoundAt) {

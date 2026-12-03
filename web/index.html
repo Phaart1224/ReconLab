@@ -49,7 +49,6 @@
       <p id="ending-title" hidden>시설 탈출 완료 · 마지막 복원 기록</p>
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
-      <button id="map-register" type="button" hidden disabled>투영 등록</button>
       <label id="map-record-controls" hidden>모듈
         <select id="map-record-target">
           <option value="">전체</option>
@@ -176,7 +175,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=revision-stage-4').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=p6-perspective-controls').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>

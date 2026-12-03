@@ -68,7 +68,6 @@ export class MapView {
     this.highlightStrength = { value: 1 };
     this.section = null;
     this.sectionBounds = { value: new THREE.Vector2(-1e6, 1e6) };
-    this.viewerDirection = new THREE.Vector3();
     this.recordBounds = { value: new THREE.Vector4() };
     this.recordNormal = { value: new THREE.Vector2() };
     this.sectionCursor = new THREE.Vector3();
@@ -181,11 +180,8 @@ export class MapView {
   setOrthographic(enabled) {
     if (!this.orthoCamera) return;
     const camera = enabled ? this.orthoCamera : this.camera;
+    camera.position.copy(this.controls.object.position);
     this.controls.object = camera;
-    this.controls.target.set(0, 1.35, 0);
-    camera.position.set(5.5, 2.65, 5.5);
-    camera.zoom = 1;
-    camera.updateProjectionMatrix();
     this.controls.update();
     this.viewerDirty = true;
   }
@@ -220,15 +216,6 @@ export class MapView {
   sectionPoint(x, y) {
     this.topCamera.updateMatrixWorld(true);
     return this.sectionCursor.set(x, y, 0).unproject(this.topCamera);
-  }
-
-  projectionAligned() {
-    if (!this.viewerCamera.isOrthographicCamera || !this.orthographicViewer) return false;
-    const camera = this.viewerCamera;
-    camera.getWorldDirection(this.viewerDirection);
-    const { target } = this.controls;
-    return -this.viewerDirection.z > 0.996 && Math.abs(target.x) < 0.45 && Math.abs(target.y - 1.35) < 0.40
-      && camera.zoom <= 1.7;
   }
 
   setTop(enabled) {

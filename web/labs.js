@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { sectionPuzzle } from './section-puzzle.js?v=hud';
 import { createLabArt, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { VOXEL_SIZE } from './config.js';
-import { darkPuzzle, perspectivePuzzle } from './lab-puzzles.js?v=p5';
+import { darkPuzzle } from './lab-puzzles.js?v=training-restored';
 import { occlusionPuzzle } from './occlusion-puzzle.js?v=hidden-decks';
+import { perspectivePuzzle } from './perspective-puzzle.js?v=perspective-controls';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js?v=training-restored';
 import { signalCalibration } from './signal-calibration.js?v=point-cloud';
@@ -112,7 +113,7 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
       box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER,
     })
     : id === 'dark' ? darkPuzzle(box, relief, label)
-    : id === 'perspective' ? perspectivePuzzle(box)
+    : id === 'perspective' ? perspectivePuzzle({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER })
     : id === 'occlusion' ? occlusionPuzzle({ box, label, walkable, sensorOnlyLayer: SENSOR_ONLY_LAYER })
     : id === 'section' ? sectionPuzzle(box, label, front) : null;
   for (const object of scene.children.slice(puzzleStart)) {
@@ -126,6 +127,7 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
   if (id === 'occlusion') scene.fog = new THREE.Fog(0x202c34, 3.35, 12);
   scene.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
+  if (puzzle.carryRig) ray.layers.enable(DISPLAY_ONLY_LAYER);
   ray.far = 2.2;
   const targets = scene.children.filter(object => object === keypad || object === screen
     || object.userData.keypad || object.userData.puzzleAction || object.userData.switchId !== undefined);
@@ -148,15 +150,15 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
     doorPosition: door.position.clone(),
     get scanDoorX() { return door.position.x; },
     digitalOnly: !!puzzle?.digitalOnly,
-    orthographicViewer: !!puzzle?.orthographicViewer,
+    orthographicViewer: !!puzzle.orthographicViewer,
     topViewer: !!puzzle.topViewWidth,
     topViewWidth: puzzle.topViewWidth,
     liveScan: !!puzzle.liveScan,
     signalRouting: puzzle.signalRouting,
     tutorial,
-    verifyProjection: !!puzzle.verifyProjection,
     allowJump: puzzle.allowJump,
     hasFallen: puzzle.hasFallen,
+    carryRig: puzzle.carryRig,
     get scannedRecords() { return puzzle.records?.filter(record => observed.has(record.id)); },
     sectionLayers: puzzle.sectionLayers,
     traceSection(id, x, z) {
@@ -172,15 +174,10 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
       if (this.doorState !== 'locked') return '출입문 잠금이 해제됐습니다.';
       return puzzle.instruction([...observed], hint);
     },
-    confirmProjection() {
-      if (!this.verifyProjection || !this.observed || this.doorState !== 'locked') return false;
-      this.doorState = 'unlocked';
-      return true;
-    },
     use(target, direction) {
       if (!puzzle.use || this.doorState !== 'locked') return '장치가 대기 중입니다.';
       if (puzzle.canInteract && !puzzle.canInteract(target)) return '장치가 대기 중입니다.';
-      const message = puzzle.use(target, this.observed, direction);
+      const message = puzzle.use(target, this.observed, direction, observed);
       if (!message && (!puzzle.isSolved || puzzle.isSolved())) this.doorState = 'unlocked';
       return message;
     },

@@ -131,51 +131,7 @@ export function darkPuzzle(box, relief, label) {
     },
     instruction(_ids, hint) {
       if (signalRouting.deadEnd) return '신호가 막혔습니다. F로 스캐너를 조사한 뒤 E로 신호를 재설정하세요.';
-      if (hint) return '현재 신호와 입력이 같은 릴레이를 찾으세요. 출력이 다음 릴레이의 입력이 됩니다.';
-      return 'R로 비춰 릴레이의 입력과 출력을 읽고, 신호를 ◇까지 연결하세요.';
-    },
-  };
-}
-
-export const segments = {
-  a: [0, 0.70, 0.82, 0.16],
-  b: [0.37, 0.35, 0.16, 0.65],
-  c: [0.37, -0.35, 0.16, 0.65],
-  d: [0, -0.70, 0.82, 0.16],
-  e: [-0.37, -0.35, 0.16, 0.65],
-  f: [-0.37, 0.35, 0.16, 0.65],
-  g: [0, 0, 0.82, 0.16],
-};
-
-export function perspectivePuzzle(box) {
-  // Each depth is independent of the segment's coordinates in the front projection.
-  const glyphs = [
-    { center: -1.2, depths: { a: 0, b: 0.8, g: 1.6, e: -0.8, d: -1.6 } },
-    { center: 1.2, depths: { a: 1.6, f: -0.8, g: 0, c: 0.8, d: -1.6 } },
-  ];
-  const clues = glyphs.flatMap(({ center, depths }, digit) => Object.entries(depths).map(([id, z]) => {
-    const [u, v, width, height] = segments[id];
-    const x = center + u;
-    const y = 1.35 + v;
-    const color = digit === 0 ? 0xf8c44d : 0x73e9e2;
-    const supportHeight = y - height / 2 + 0.055;
-    box(x, supportHeight / 2, z - 0.12, 0.038, supportHeight, 0.035, 0x4a555c, true);
-    box(x, supportHeight - 0.015, z - 0.079, 0.028, 0.028, 0.084, 0x4a555c);
-    box(x, y, z, width, height, 0.10, color, true);
-    return clue(digit + id, 12, (px, py, pz) =>
-      Math.abs(pz - z) <= 0.054 && Math.abs(px - x) <= width / 2 + 0.003
-      && Math.abs(py - y) <= height / 2 + 0.003);
-  }));
-  return {
-    clues,
-    orthographicViewer: true,
-    verifyProjection: true,
-    instruction(ids, hint) {
-      const progress = '막대 ' + ids.length + '/10';
-      if (hint === 2) return progress + ' · 직교 보기에서 두 숫자가 똑바로 맞물리는 각도를 찾으세요.';
-      if (hint === 1) return progress + ' · 막대는 서로 다른 깊이에 있습니다. 옆으로 이동하며 스캔하세요.';
-      if (ids.length === 10) return progress + ' · Tab 직교 보기에서 시점을 맞추고 투영을 등록하세요.';
-      return progress + ' · R로 여러 위치에서 스캔 · H 힌트';
+      return hint ? '스캐너 화면에서 현재 신호를 확인할 수 있습니다.' : '스캐너를 켜면 주변을 관측할 수 있습니다.';
     },
   };
 }
