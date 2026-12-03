@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RotaryDial } from './rotary-dial.js';
+import { RotaryDial } from './rotary-dial.js?v=calibration-controls';
 
 const MODULES = [
   { id: 'A', x: -5.2, z: -0.8, yaw: Math.PI / 2, step: 1, anchor: true },
@@ -10,6 +10,11 @@ const RECORD_Y = 1.40;
 const RECORD_DEPTH = 0.081;
 const DIAL_Y = 1.30;
 const SECTION_VOXELS = 7;
+const GLYPH_SCALE = 0.80;
+const GLYPH_OFFSET = -0.095;
+const LABEL_Y = 0.352;
+const LABEL_HEIGHT = 0.32;
+const LABEL_DEPTH = 0.046;
 
 function makeGlyph(module) {
   const shape = new THREE.Shape();
@@ -48,12 +53,13 @@ function makeGlyph(module) {
   return { shape, regions };
 }
 
-export function signalCalibration({ box, label, scene, displayOnlyLayer }) {
+export function signalCalibration({ box, label, scene, displayOnlyLayer, sensorOnlyLayer }) {
   const plaqueMaterial = new THREE.MeshStandardMaterial({ color: 0x193033, roughness: 0.78 });
   const clueMaterial = new THREE.MeshStandardMaterial({ color: 0xf4c969, roughness: 0.63, emissive: 0x38200a, emissiveIntensity: 0.55 });
   const dials = new Map();
   const solutions = new Map();
   const indicators = [];
+  const records = [];
   const clues = MODULES.map(module => {
     const { id, x, z, yaw, from, step, anchor } = module;
     const nx = Math.round(Math.sin(yaw)), nz = Math.round(Math.cos(yaw));
@@ -62,7 +68,9 @@ export function signalCalibration({ box, label, scene, displayOnlyLayer }) {
     box(x, 0.15, z, width + 0.18, 0.30, depth + 0.18, 0x27383d, true);
     const header = label('MODULE ' + id, x + nx * 0.351, 1.76, z + nz * 0.351, 0.94, 0.18);
     header.rotation.y = yaw;
-    const dial = new RotaryDial({ x: x + nx * 0.345, y: DIAL_Y, z: z + nz * 0.345, yaw, action: 'signal-dial-' + id });
+    const dial = new RotaryDial({
+      x: x + nx * 0.345, y: DIAL_Y, z: z + nz * 0.345, yaw, action: 'signal-dial-' + id, queueTurns: true,
+    });
     scene.add(dial.frame);
     dials.set(id, dial);
     solutions.set(id, (step + (anchor ? 0 : solutions.get(from))) % 4);
@@ -80,27 +88,35 @@ export function signalCalibration({ box, label, scene, displayOnlyLayer }) {
     plaque.add(board);
     const { shape, regions } = makeGlyph(module);
     const glyph = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }), clueMaterial);
+    glyph.scale.set(GLYPH_SCALE, GLYPH_SCALE, 1);
+    glyph.position.y = GLYPH_OFFSET;
     glyph.position.z = RECORD_DEPTH - 0.05;
+    glyph.layers.set(sensorOnlyLayer);
     plaque.add(glyph);
     scene.add(plaque);
     const sin = Math.sin(backYaw), cos = Math.cos(backYaw);
-    // Keep the readable side and module ID in the same narrow scan as the relief.
-    const sign = label(anchor ? 'REF A' : `${from} → ${id}`, backX - 0.23 * cos + 0.033 * sin, RECORD_Y + 0.39,
-      backZ + 0.23 * sin + 0.033 * cos, 0.46, 0.17, 88);
+    const sign = label(anchor ? 'A' : `${from} ➜ ${id}`, backX + LABEL_DEPTH * sin, RECORD_Y + LABEL_Y,
+      backZ + LABEL_DEPTH * cos, 0.92, LABEL_HEIGHT, 115);
     sign.rotation.y = backYaw;
+    sign.layers.set(sensorOnlyLayer);
+    records.push({ id, center: [backX, RECORD_Y, backZ], normal: [sin, 0, cos] });
     const sections = regions.map(() => ({ count: SECTION_VOXELS, voxels: new Set() }));
+    const headerSection = { count: 16, voxels: new Set() };
+    sections.push(headerSection);
     function sectionAt(px, py, pz) {
       const dx = px - backX, dz = pz - backZ, v = py - RECORD_Y;
-      if (Math.abs(v) > 0.47 || Math.abs(dx * sin + dz * cos - RECORD_DEPTH) > 0.012) return undefined;
+      const depth = dx * sin + dz * cos;
       const u = dx * cos - dz * sin;
       if (Math.abs(u) > 0.47) return undefined;
+      if (Math.abs(v - LABEL_Y) <= LABEL_HEIGHT / 2 && Math.abs(u) <= 0.461 && Math.abs(depth - LABEL_DEPTH) < 0.006) return headerSection;
+      if (Math.abs(v) > 0.47 || Math.abs(depth - RECORD_DEPTH) > 0.012) return undefined;
       for (let i = 0; i < regions.length; i++) {
         const [sx, sy] = regions[i];
-        if ((u - sx) ** 2 + (v - sy) ** 2 < 0.102 ** 2) return sections[i];
+        if ((u - sx * GLYPH_SCALE) ** 2 + (v - sy * GLYPH_SCALE - GLYPH_OFFSET) ** 2 < 0.087 ** 2) return sections[i];
       }
       return undefined;
     }
-    return { id, count: sections.length * SECTION_VOXELS, voxels: new Set(), sections, sectionAt,
+    return { id, count: regions.length * SECTION_VOXELS + headerSection.count, voxels: new Set(), sections, sectionAt,
       contains: (px, py, pz) => Boolean(sectionAt(px, py, pz)) };
   });
 
@@ -117,9 +133,8 @@ export function signalCalibration({ box, label, scene, displayOnlyLayer }) {
   box(-1.95, 1.31, 1.38, 2.49, 0.66, 0.13, 0x344b4d, true);
   for (const x of [-2.82, -1.08]) box(x, 0.54, 1.38, 0.095, 1.08, 0.12, 0x27383d, true);
   label('A / REFERENCE   B / FROM A   C / FROM B', -1.95, 1.46, 1.452, 2.30, 0.17, 82);
-  label('TOP = ZERO   /   E = CLOCKWISE', -1.95, 1.19, 1.452, 2.0, 0.16, 78);
+  label('E ↻   SHIFT+E ↺   /   TOP = ZERO', -1.95, 1.19, 1.452, 2.08, 0.16, 78);
 
-  let reviewed = false;
   let verified = false;
   function showVerified(value) {
     for (const lamp of indicators) lamp.material.color.setHex(value ? 0x9ebf8b : 0xb79c62);
@@ -128,40 +143,32 @@ export function signalCalibration({ box, label, scene, displayOnlyLayer }) {
   const rotaryDevices = [...dials.values()];
   return {
     clues,
-    evidenceHeight: y => Math.abs(y - RECORD_Y) < 0.47,
+    records,
+    evidenceHeight: y => y > RECORD_Y - 0.47 && y < RECORD_Y + LABEL_Y + LABEL_HEIGHT / 2,
     isMovingPoint: (x, y, z) => Math.abs(y - DIAL_Y) < 0.234 && rotaryDevices.some(dial => dial.containsMovingPoint(x, y, z)),
-    get reviewed() { return reviewed; },
-    review() { reviewed = true; },
     isSolved: () => verified,
     advance(dt) {
       for (const dial of rotaryDevices) dial.update(Math.min(dt, 0.05));
     },
     reset() {
-      reviewed = false;
       verified = false;
       showVerified(false);
       for (const dial of rotaryDevices) dial.reset();
     },
-    use(action, ready) {
+    use(action, ready, direction) {
       if (action !== consoleAction) {
         const dial = dials.get(action.slice(-1));
-        return dial?.turn() ? '' : '다이얼이 회전 중입니다.';
+        return dial?.turn(direction) ? '' : '다이얼이 회전 중입니다.';
       }
-      if (!ready) return 'A·B·C 모듈 뒷면의 방향 기록이 필요합니다.';
-      if (!reviewed) return 'Tab으로 복원 기록을 확인한 뒤 검증하세요.';
+      if (!ready) return '보정에 필요한 관측 기록이 부족합니다.';
       if (rotaryDevices.some(dial => dial.rotating)) return '다이얼이 멈춘 뒤 다시 검증하세요.';
       if (MODULES.some(({ id }) => dials.get(id).step !== solutions.get(id))) return '보정 관계가 일치하지 않습니다.';
       verified = true;
       showVerified(true);
       return '';
     },
-    instruction(ids, hint) {
-      if (ids.length < clues.length) {
-        if (hint) return '왼쪽 A, 오른쪽 B, 안쪽 C의 뒷면에서 돌출 표식을 스캔하세요.';
-        return '세 모듈의 뒷면을 스캔해 보정 방향 기록을 찾으세요.';
-      }
-      if (hint) return '다이얼 정면 위가 0°입니다. A를 기준으로 B를, B를 기준으로 C를 돌리세요.';
-      return reviewed ? '기록대로 다이얼을 맞추고 중앙 콘솔에서 검증하세요.' : 'Tab에서 세 방향 기록을 비교하세요.';
+    instruction(_ids, hint) {
+      return hint ? '관측한 기록은 Tab에서 다시 볼 수 있습니다.' : '실험실의 장비를 살펴보세요.';
     },
   };
 }

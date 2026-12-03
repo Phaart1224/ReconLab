@@ -69,6 +69,8 @@ export class MapView {
     this.section = null;
     this.sectionBounds = { value: new THREE.Vector2(-1e6, 1e6) };
     this.viewerDirection = new THREE.Vector3();
+    this.recordBounds = { value: new THREE.Vector4() };
+    this.recordNormal = { value: new THREE.Vector2() };
     this.sectionCursor = new THREE.Vector3();
     const traceGeometry = new THREE.BufferGeometry();
     traceGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24), 3));
@@ -81,10 +83,14 @@ export class MapView {
       shader.uniforms.pointTime = this.pointTime;
       shader.uniforms.highlightStrength = this.highlightStrength;
       shader.uniforms.sectionBounds = this.sectionBounds;
+      shader.uniforms.recordBounds = this.recordBounds;
+      shader.uniforms.recordNormal = this.recordNormal;
       shader.vertexShader = `
         uniform float pointTime;
         uniform float highlightStrength;
         uniform vec2 sectionBounds;
+        uniform vec4 recordBounds;
+        uniform vec2 recordNormal;
         attribute float createdAt;
         ${shader.vertexShader.replace('#include <color_vertex>', `
           #include <color_vertex>
@@ -94,6 +100,13 @@ export class MapView {
         `).replace('#include <project_vertex>', `
           #include <project_vertex>
           if (position.y < sectionBounds.x || position.y > sectionBounds.y) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          if (recordBounds.w > 0.0) {
+            vec3 delta = position - recordBounds.xyz;
+            float depth = dot(delta.xz, recordNormal);
+            float lateral = dot(delta.xz, vec2(recordNormal.y, -recordNormal.x));
+            if (depth < -0.08 || depth > 0.14 || abs(lateral) > 0.56 || abs(delta.y) > 0.55)
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          }
         `)}
       `;
     };
@@ -176,6 +189,20 @@ export class MapView {
     this.controls.update();
     this.viewerDirty = true;
   }
+
+  focusRecord(record) {
+    this.focusedRecord = record;
+    if (record) {
+      this.controls.target.fromArray(record.center);
+      this.controls.object.position.fromArray(record.normal).multiplyScalar(1.9).add(this.controls.target);
+      this.controls.update();
+    } else {
+      this.controls.reset();
+    }
+    this.viewerDirty = true;
+  }
+
+  get recordFocus() { return this.focusedRecord?.id; }
 
   setSection(section) {
     this.section = section;
@@ -261,10 +288,16 @@ export class MapView {
     this.highlightStrength.value = reducedMotion ? 0 : 1;
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
-    this.viewerHelpers.visible = viewing && !this.orthographicViewer && !this.topViewer;
+    const record = viewing ? this.focusedRecord : null;
+    this.viewerHelpers.visible = viewing && !record && !this.orthographicViewer && !this.topViewer;
+    this.recordBounds.value.w = Number(!!record);
+    if (record) {
+      this.recordBounds.value.set(...record.center, 1);
+      this.recordNormal.value.set(record.normal[0], record.normal[2]);
+    }
     this.pointMaterial.size = camera.isOrthographicCamera
       ? this.map.voxelSize * DISPLAY_HEIGHT * camera.zoom / (camera.top - camera.bottom)
-      : this.map.voxelSize;
+      : this.map.voxelSize * (record ? 1.9 : 1);
     const section = viewing ? this.section : null;
     this.sectionTrace.visible = !!section && this.topActive;
     this.sectionBounds.value.set(section ? section.y - 0.105 : -1e6, section ? section.y + 0.105 : 1e6);

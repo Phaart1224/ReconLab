@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { sectionPuzzle } from './section-puzzle.js?v=hud';
-import { createLabArt, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
+import { createLabArt, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { VOXEL_SIZE } from './config.js';
 import { darkPuzzle, perspectivePuzzle } from './lab-puzzles.js?v=p5';
 import { occlusionPuzzle } from './occlusion-puzzle.js';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js?v=training-restored';
-import { signalCalibration } from './signal-calibration.js';
+import { signalCalibration } from './signal-calibration.js?v=point-cloud';
 
 export const labs = [
   { id: 'calibration', title: 'Signal Calibration', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
@@ -103,7 +103,9 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
   }
   const puzzleStart = scene.children.length;
   const puzzle = id === 'orientation' ? orientationPuzzle({ box, relief, label, scene, front, pickup })
-    : id === 'calibration' ? signalCalibration({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER })
+    : id === 'calibration' ? signalCalibration({
+      box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER,
+    })
     : id === 'dark' ? darkPuzzle(box, relief, label)
     : id === 'perspective' ? perspectivePuzzle(box)
     : id === 'occlusion' ? occlusionPuzzle(box, label)
@@ -147,13 +149,13 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     signalRouting: puzzle.signalRouting,
     tutorial,
     verifyProjection: !!puzzle.verifyProjection,
+    get scannedRecords() { return puzzle.records?.filter(record => observed.has(record.id)); },
     sectionLayers: puzzle.sectionLayers,
     traceSection(id, x, z) {
       if (!this.observed) return { message: '세 층을 충분히 스캔해야 관로를 등록할 수 있습니다.' };
       return puzzle.follow(id, x, z);
     },
     resetSectionTrace() { puzzle.resetTrace?.(); },
-    get calibrated() { return !!puzzle.reviewed; },
     terminalPrompt: puzzle?.terminalPrompt,
     get observed() { return observed.size === clues.length; },
     get clueCount() { return observed.size; },
@@ -162,16 +164,15 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
       if (this.doorState !== 'locked') return '출입문 잠금이 해제됐습니다.';
       return puzzle.instruction([...observed], hint);
     },
-    reviewRecord() { if (this.observed) puzzle.review?.(); },
     confirmProjection() {
       if (!this.verifyProjection || !this.observed || this.doorState !== 'locked') return false;
       this.doorState = 'unlocked';
       return true;
     },
-    use(target) {
+    use(target, direction) {
       if (!puzzle.use || this.doorState !== 'locked') return '장치가 대기 중입니다.';
       if (puzzle.canInteract && !puzzle.canInteract(target)) return '장치가 대기 중입니다.';
-      const message = puzzle.use(target, this.observed);
+      const message = puzzle.use(target, this.observed, direction);
       if (!message && (!puzzle.isSolved || puzzle.isSolved())) this.doorState = 'unlocked';
       return message;
     },

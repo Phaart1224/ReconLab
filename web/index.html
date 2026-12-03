@@ -50,6 +50,14 @@
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
       <button id="map-register" type="button" hidden disabled>투영 등록</button>
+      <label id="map-record-controls" hidden>모듈
+        <select id="map-record-target">
+          <option value="">전체</option>
+          <option value="A">A</option>
+          <option value="B">B</option>
+          <option value="C">C</option>
+        </select>
+      </label>
       <label id="map-section-controls" hidden>단면 <select id="map-section"></select></label>
       <button id="map-replay" type="button" hidden>다시 플레이</button>
       <button id="map-back" type="button">실험실로 돌아가기</button>
@@ -168,7 +176,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=revision-stage-2').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=revision-stage-3').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>

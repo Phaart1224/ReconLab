@@ -4,7 +4,7 @@ const QUARTER_TURN = Math.PI / 2;
 const TURN_DURATION = 0.2;
 
 export class RotaryDial {
-  constructor({ x, y, z, yaw = 0, initialStep = 0, action }) {
+  constructor({ x, y, z, yaw = 0, initialStep = 0, action, queueTurns = false }) {
     this.frame = new THREE.Group();
     this.frame.position.set(x, y, z);
     this.frame.rotation.y = yaw;
@@ -12,6 +12,7 @@ export class RotaryDial {
     this.rotor = new THREE.Group();
     this.frame.add(this.rotor);
     this.initialStep = initialStep;
+    this.queueTurns = queueTurns;
     this.x = x;
     this.y = y;
     this.z = z;
@@ -45,8 +46,13 @@ export class RotaryDial {
 
   get rotating() { return this.elapsed < TURN_DURATION; }
 
-  turn() {
-    if (this.rotating) return false;
+  turn(direction = 1) {
+    if (this.rotating) {
+      if (!this.queueTurns || this.pendingTurn) return false;
+      this.pendingTurn = direction;
+      return true;
+    }
+    this.direction = direction;
     this.elapsed = 0;
     return true;
   }
@@ -56,15 +62,22 @@ export class RotaryDial {
     this.elapsed = Math.min(TURN_DURATION, this.elapsed + dt);
     const fraction = THREE.MathUtils.smoothstep(this.elapsed, 0, TURN_DURATION);
     // Looking at the +Z face, a clockwise turn is a negative local Z rotation.
-    this.rotor.rotation.z = -(this.step + fraction) * QUARTER_TURN;
+    this.rotor.rotation.z = -(this.step + this.direction * fraction) * QUARTER_TURN;
     if (this.rotating) return false;
-    this.step = (this.step + 1) % 4;
+    this.step = (this.step + this.direction + 4) % 4;
     this.rotor.rotation.z = -this.step * QUARTER_TURN;
+    if (this.pendingTurn) {
+      const next = this.pendingTurn;
+      this.pendingTurn = 0;
+      this.turn(next);
+      return false;
+    }
     return true;
   }
 
   reset() {
     this.step = this.initialStep;
+    this.pendingTurn = 0;
     this.elapsed = TURN_DURATION;
     this.rotor.rotation.z = -this.step * QUARTER_TURN;
   }

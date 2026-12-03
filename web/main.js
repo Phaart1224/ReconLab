@@ -13,11 +13,11 @@ import { ScannerViewmodel } from './scanner-viewmodel.js?v=collapse';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
-import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
+import { applyLabEnvironment, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=revision-stage-2';
+import { createLab, labs } from './labs.js?v=revision-stage-3';
 import { ORIENTATION } from './orientation.js?v=training-restored';
-import { StageManager } from './stage-manager.js?v=revision-stage-2';
+import { StageManager } from './stage-manager.js?v=revision-stage-3';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -51,6 +51,7 @@ const missionNote = document.getElementById('mission-note');
 const missionTitle = document.getElementById('mission-title');
 const interaction = document.getElementById('interaction-prompt');
 const interactionLabel = interaction.querySelector('span');
+const interactionKey = interaction.querySelector('kbd');
 const liveSignal = document.getElementById('live-signal');
 const scanHud = document.getElementById('scan-hud');
 const worldModeLabel = document.getElementById('world-mode');
@@ -66,6 +67,8 @@ const mapProjection = document.querySelector('#map-projection');
 const mapTop = document.querySelector('#map-top');
 const mapControlsHelp = document.querySelector('#map-controls-help');
 const mapRegister = document.querySelector('#map-register');
+const recordControls = document.querySelector('#map-record-controls');
+const recordSelect = document.querySelector('#map-record-target');
 const sectionControls = document.querySelector('#map-section-controls');
 const sectionSelect = document.querySelector('#map-section');
 const mapReplay = document.querySelector('#map-replay');
@@ -104,6 +107,7 @@ titleCamera.lookAt(-2.15, 1.24, 0.25);
 const sensorCamera = new THREE.PerspectiveCamera(
   SENSOR_VFOV, SENSOR_WIDTH / SENSOR_HEIGHT, CAMERA_NEAR, SENSOR_CAMERA_FAR,
 );
+sensorCamera.layers.enable(SENSOR_ONLY_LAYER);
 viewport.style.setProperty('--scan-window', (SCAN_WINDOW * 100) + '%');
 let liveScan;
 const testScene = new URLSearchParams(location.search).get('testScene') === '1';
@@ -360,6 +364,14 @@ function updateInterface() {
   const room = stage?.room;
   sound?.setAmbient(playing ? room?.art?.hum ?? 0 : 0);
   const mapView = stage?.mapView;
+  const records = viewing && !finished ? room?.scannedRecords : undefined;
+  recordControls.hidden = !records;
+  if (records) {
+    for (const option of recordSelect.options) {
+      option.disabled = !!option.value && !records.some(record => record.id === option.value);
+    }
+    recordSelect.value = mapView.recordFocus ?? '';
+  }
   sectionControls.hidden = !(viewing && room?.sectionLayers);
   if (!sectionControls.hidden) {
     const selected = mapView.section?.id ?? '';
@@ -402,7 +414,7 @@ function updateInterface() {
   if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
   if (viewing && room?.tutorial && !finished) objective.textContent = room.tutorial.viewerInstruction();
   if (viewing && !finished && stage?.id === 'calibration') {
-    objective.textContent = room.observed && !hint ? '세 모듈의 뒷면 표식을 비교한 뒤 보행으로 돌아가세요.' : room.instruction(hint);
+    objective.textContent = records?.length && !hint ? '복원 기록을 확인할 수 있습니다.' : room.instruction(hint);
   }
   if (viewing && room?.topViewer && !finished) objective.textContent = room.instruction(hint);
   if (viewing && !finished && room?.orthographicViewer) {
@@ -429,7 +441,6 @@ function openViewer() {
   stage.mapView.viewerDirty = true;
   if (latestPreviewFrame) preview.update(latestPreviewFrame);
   session.openViewer();
-  stage.room.reviewRecord?.();
   suspendPlay();
   if (stage.room.digitalOnly) {
     displayCamera.updateMatrixWorld(true);
@@ -454,9 +465,10 @@ function resetMap() {
   scanner.reset();
   stages.current?.room.resetObservations?.();
   if (stages.current?.room.tutorial) session.worldMode = WorldMode.REALITY;
-  stages.current?.mapView.setSection(null);
+  if (stages.current?.mapView?.recordFocus) stages.current.mapView.focusRecord(null);
+  stages.current?.mapView?.setSection(null);
   if (stages.current?.room.sectionLayers) sectionSelect.value = '';
-  stages.current?.mapView.reset();
+  stages.current?.mapView?.reset();
   latestPreviewFrame = null;
   preview.reset();
   captureFailed = false;
@@ -688,6 +700,14 @@ canvas.addEventListener('click', event => {
 });
 mapOpen.addEventListener('click', openViewer);
 mapBack.addEventListener('click', closeViewer);
+recordSelect.addEventListener('change', () => {
+  const stage = stages.current;
+  if (!isViewing() || !stage.room.scannedRecords) return;
+  const record = stage.room.scannedRecords.find(item => item.id === recordSelect.value);
+  stage.mapView.focusRecord(record);
+  updateInterface();
+  canvas.focus({ preventScroll: true });
+});
 sectionSelect.addEventListener('change', () => {
   const stage = stages.current;
   stage.room.resetSectionTrace();
@@ -791,7 +811,7 @@ window.addEventListener('keydown', (event) => {
         sound?.play('denied');
       }
     } else if (target !== null) {
-      const message = lab.use(target);
+      const message = lab.use(target, event.shiftKey ? -1 : 1);
       puzzleFeedback = message;
       feedbackUntil = performance.now() + 1800;
       if (!message && target === 'training-pickup') {
@@ -937,16 +957,19 @@ async function exitLab(stage) {
 }
 
 function isDialAction(target) {
-  return target === 'training-dial' || (typeof target === 'string' && target.startsWith('signal-dial-'));
+  return target === 'training-dial' || (typeof target === 'string' && (target.startsWith('signal-dial-')));
 }
 
 function updatePlayHud(room, target, time) {
+  const signalDial = typeof target === 'string' && target.startsWith('signal-dial-');
+  const key = signalDial ? 'E ↻ · Shift+E ↺' : 'E';
   const action = target === 'signal-reset' ? '신호 재설정'
     : target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
     : target === 'training-pickup' ? 'RS-01 획득' : isDialAction(target) ? '다이얼 회전'
       : target === 'signal-verify' ? '보정 검증'
       : target !== null ? '패널 선택' : '';
   if (interactionLabel.textContent !== action) interactionLabel.textContent = action;
+  if (interactionKey.textContent !== key) interactionKey.textContent = key;
   if (interaction.hidden !== !action) interaction.hidden = !action;
   const instruction = room.instruction(hint);
   const feedback = puzzleFeedback && time < feedbackUntil;

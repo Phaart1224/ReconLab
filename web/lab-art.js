@@ -3,6 +3,7 @@ import { standard } from './materials.js';
 import { applyRoomEnvironment } from './room-assets.js';
 
 export const DISPLAY_ONLY_LAYER = 1;
+export const SENSOR_ONLY_LAYER = 2;
 
 const palettes = {
   calibration: { wall: 0xd6e1df, floor: 0x7b8e92, trim: 0x314d53, light: 0xf2fcff, fill: 0xeafaff, hum: 0.015 },

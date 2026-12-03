@@ -1,4 +1,4 @@
-import { MapView } from './map-view.js?v=p3';
+import { MapView } from './map-view.js?v=forced-perspective';
 import { VoxelMap } from './mapper.js?v=wide';
 
 const PROGRESS_KEY = 'reconlab.completed.v2';
