@@ -267,7 +267,6 @@ export function createLabArt({ id, title, width, depth, accent, scene, box, labe
     return {
       shadow,
       hum: style.hum,
-      footsteps: id === 'orientation' || id === 'calibration' || id === 'section' ? 'step_resilient' : 'step_hard',
       updateDoor(state) {
         stateLight.material.color.setHex(state === 'locked' ? 0xffbc68 : 0x7ef2bc);
       },

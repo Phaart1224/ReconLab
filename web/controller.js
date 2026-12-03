@@ -3,7 +3,7 @@ import {
   ACCEL, BOB_LATERAL, BOB_VERTICAL, COLLISION_PASSES, COLLISION_STEP, DECEL,
   EYE_HEIGHT, GRAVITY, JUMP_SPEED, MAX_DT, MOUSE_SENSITIVITY,
   PITCH_LIMIT, PLAYER_HEIGHT, PLAYER_RADIUS, WALK_SPEED, WALK_STEP_LENGTH,
-} from './config.js?v=wide';
+} from './config.js?v=footsteps';
 import { pushOut } from './physics.js';
 
 export const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);

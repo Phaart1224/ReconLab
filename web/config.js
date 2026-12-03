@@ -25,7 +25,7 @@ export const COLLISION_PASSES = 3;
 
 export const BOB_VERTICAL = 0.018;
 export const BOB_LATERAL = 0.008;
-export const WALK_STEP_LENGTH = 0.90;
+export const WALK_STEP_LENGTH = 1.10;
 
 export const FOOTSTEP_VOLUME = 0.7;
 export const SENSOR_WIDTH = 640;

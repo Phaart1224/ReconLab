@@ -1,18 +1,152 @@
 {
-  "_comment": "role -> takes (one is picked at random each time), gain (linear, 0..1). Roles reference the bundled WAV and OGG files. Sources and licences: ASSETS.md",
-  "step_grass": { "files": ["step_grass_0.wav", "step_grass_1.wav", "step_grass_2.wav", "step_grass_3.wav", "step_grass_4.wav"], "gain": 0.35 },
-  "step_hard":  { "files": ["step_hard_0.wav", "step_hard_1.wav", "step_hard_2.wav"], "gain": 0.30 },
-  "throw":      { "files": ["throw_0.wav", "throw_1.wav"], "gain": 0.55 },
-  "bounce":     { "files": ["bounce_0.wav", "bounce_1.wav", "bounce_2.wav", "bounce_3.wav", "bounce_4.wav"], "gain": 0.7 },
-  "wall":       { "files": ["wall_0.wav", "wall_1.wav"], "gain": 0.6 },
-  "bark":       { "files": ["bark_0.wav", "bark_1.wav"], "gain": 0.45 },
-  "select":     { "files": ["select_0.wav"], "gain": 0.5, "ui": true },
-  "move":       { "files": ["move_0.wav"], "gain": 0.35, "ui": true },
-  "step_resilient": {"files": ["library/kenney-impact-sounds/footstep_carpet_000.ogg", "library/kenney-impact-sounds/footstep_carpet_002.ogg", "library/kenney-impact-sounds/footstep_carpet_004.ogg"], "gain": 0.27},
-  "scan_start": {"files": ["library/kenney-interface-sounds/switch_002.ogg"], "gain": 0.23, "ui": true},
-  "scan_clue": {"files": ["library/kenney-digital-audio/twoTone1.ogg"], "gain": 0.12, "ui": true},
-  "solved": {"files": ["library/kenney-interface-sounds/confirmation_001.ogg"], "gain": 0.21, "ui": true},
-  "denied": {"files": ["library/kenney-interface-sounds/error_004.ogg"], "gain": 0.12, "ui": true},
-  "door_slide": {"files": ["library/kenney-interface-sounds/open_002.ogg"], "gain": 0.4},
-  "door_latch": {"files": ["library/kenney-impact-sounds/impactMetal_light_001.ogg"], "gain": 0.16}
+  "_comment": "Mono PCM, 44.1 kHz. Sources are documented in ASSETS.md. Gains are linear.",
+  "step_hard": {
+    "files": [
+      "step-concrete-1.wav",
+      "step-concrete-2.wav",
+      "step-concrete-3.wav",
+      "step-concrete-4.wav",
+      "step-concrete-5.wav",
+      "step-concrete-6.wav"
+    ],
+    "gain": 0.24
+  },
+  "step_resilient": {
+    "files": [
+      "step-soft-1.wav",
+      "step-soft-2.wav",
+      "step-soft-3.wav",
+      "step-soft-4.wav",
+      "step-soft-5.wav",
+      "step-soft-6.wav"
+    ],
+    "gain": 0.2
+  },
+  "step_grass": {
+    "files": [
+      "boot-grass-1.wav",
+      "boot-grass-2.wav",
+      "boot-grass-3.wav"
+    ],
+    "gain": 0.3
+  },
+  "select": {
+    "files": [
+      "menu-contact.wav"
+    ],
+    "gain": 0.16,
+    "ui": true
+  },
+  "move": {
+    "files": [
+      "menu-enter.wav"
+    ],
+    "gain": 0.14,
+    "ui": true
+  },
+  "bump": {
+    "files": [
+      "suit-wall-contact-1.wav",
+      "suit-wall-contact-2.wav"
+    ],
+    "gain": 0.15
+  },
+  "scan_start": {
+    "files": [
+      "scanner-emitter-rise.wav"
+    ],
+    "gain": 0.16,
+    "ui": true
+  },
+  "scan_stop": {
+    "files": [
+      "scanner-emitter-fall.wav"
+    ],
+    "gain": 0.12,
+    "ui": true
+  },
+  "scan_clue": {
+    "files": [
+      "scanner-evidence-lock.wav"
+    ],
+    "gain": 0.15,
+    "ui": true
+  },
+  "solved": {
+    "files": [
+      "security-clearance.wav"
+    ],
+    "gain": 0.23,
+    "ui": true
+  },
+  "denied": {
+    "files": [
+      "security-denied.wav"
+    ],
+    "gain": 0.16,
+    "ui": true
+  },
+  "dial": {
+    "files": [
+      "detent-ratchet-1.wav",
+      "detent-ratchet-2.wav"
+    ],
+    "gain": 0.21
+  },
+  "relay": {
+    "files": [
+      "electromechanical-relay-1.wav",
+      "electromechanical-relay-2.wav"
+    ],
+    "gain": 0.2
+  },
+  "door_slide": {
+    "files": [
+      "door-rail-motor.wav"
+    ],
+    "gain": 0.3
+  },
+  "door_latch": {
+    "files": [
+      "door-lock-bolt-1.wav",
+      "door-lock-bolt-2.wav"
+    ],
+    "gain": 0.22
+  },
+  "throw": {
+    "files": [
+      "demo-ball-swish-1.wav",
+      "demo-ball-swish-2.wav"
+    ],
+    "gain": 0.3
+  },
+  "bounce": {
+    "files": [
+      "demo-ball-impact-1.wav",
+      "demo-ball-impact-2.wav",
+      "demo-ball-impact-3.wav"
+    ],
+    "gain": 0.43
+  },
+  "wall": {
+    "files": [
+      "demo-ball-wall-1.wav",
+      "demo-ball-wall-2.wav"
+    ],
+    "gain": 0.38
+  },
+  "bark": {
+    "files": [
+      "demo-dog-bark-1.wav",
+      "demo-dog-bark-2.wav"
+    ],
+    "gain": 0.37
+  },
+  "equip": {
+    "files": [
+      "scanner-holster.wav"
+    ],
+    "gain": 0.22,
+    "ui": true
+  }
 }

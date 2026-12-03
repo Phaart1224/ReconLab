@@ -29,6 +29,7 @@ export class Sound {
     this.next = 0;
     this.roles = {};
     this.buffers = {};
+    this.lastTake = new Map();
     this.muted = false;
     this.volume = 1;
     this.time = 0;           // simulation time, set by main.js
@@ -46,7 +47,7 @@ export class Sound {
   }
 
   async load(selectedRoles) {
-    const roles = await (await fetch(SOUNDS + 'sounds.json?v=g7')).json();
+    const roles = await (await fetch(SOUNDS + 'sounds.json?v=training-restored')).json();
     const loader = new THREE.AudioLoader();
     for (const [role, r] of Object.entries(roles)) {
       if (role.startsWith('_') || (selectedRoles && !selectedRoles.includes(role))) continue;
@@ -70,7 +71,13 @@ export class Sound {
     const r = this.roles[role], takes = this.buffers[role];
     if (this.log) this.log.push([this.time, role]);   // test mode: remember what would play
     if (this.muted || !r || !takes || this.listener.context.state !== 'running') return;
-    const buffer = takes[Math.floor(Math.random() * takes.length)];
+    let index = Math.floor(Math.random() * takes.length);
+    const previous = this.lastTake.get(role);
+    if (takes.length > 1 && previous !== undefined) {
+      index = (previous + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length;
+    }
+    this.lastTake.set(role, index);
+    const buffer = takes[index];
     const gain = (r.gain ?? 1) * volume;
     if (pos === null || r.ui) {
       const a = new THREE.Audio(this.listener);

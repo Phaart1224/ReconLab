@@ -4,15 +4,15 @@ import {
   FOOTSTEP_VOLUME, MOUSE_SENSITIVITY, SENSOR_CAMERA_FAR, SENSOR_VFOV, SENSOR_HEIGHT, SENSOR_WIDTH,
 } from './config.js?v=wide';
 import { AdaptiveResolution } from './adaptive-resolution.js';
-import { MOVE_KEYS, WalkingController } from './controller.js?v=p1';
-// import { FAST_KEYS } from './controller.js?v=p1';
+import { MOVE_KEYS, WalkingController } from './controller.js?v=audio-assets';
+// import { FAST_KEYS } from './controller.js?v=audio-assets';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=p1';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=wide';
 import { ScannerViewmodel } from './scanner-viewmodel.js?v=p4';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g8';
-import { Sound } from './sound.js?v=p1';
+import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
 import { createLab, labs } from './labs.js?v=p5';
@@ -148,8 +148,11 @@ function audioFailed(error) {
 }
 try {
   sound = new Sound();
-  sound.load(['step_hard', 'move', 'select', 'step_resilient', 'scan_start', 'scan_clue', 'solved', 'denied', 'door_slide', 'door_latch']).catch((error) => {
-    if (sound.buffers.step_hard) console.warn('Scanner audio unavailable:', error);
+  sound.load([
+    'step_resilient', 'move', 'select', 'bump', 'equip', 'scan_start', 'scan_stop', 'scan_clue',
+    'solved', 'denied', 'dial', 'relay', 'door_slide', 'door_latch',
+  ]).catch((error) => {
+    if (sound.buffers.step_resilient) console.warn('Scanner audio unavailable:', error);
     else audioFailed(error);
   });
 } catch (error) {
@@ -466,7 +469,10 @@ function toggleScan() {
   if (!isPlaying() || !hasEquipment()) return;
   captureFailed = false;
   scanner.scanRequested = !scanner.scanRequested;
-  if (!scanner.scanRequested) pauseCapture();
+  if (!scanner.scanRequested) {
+    pauseCapture();
+    sound?.play('scan_stop');
+  }
   updateScanHud();
 }
 
@@ -779,7 +785,7 @@ window.addEventListener('keydown', (event) => {
       const position = lab.activateSwitch(target);
       if (position) {
         puzzleFeedback = '';
-        sound?.play('door_latch', position, 0.6);
+        sound?.play('relay', position);
         if (lab.signalRouting.deadEnd) sound?.play('denied');
         else if (lab.signalRouting.reachedTarget) sound?.play('solved');
       } else {
@@ -794,9 +800,9 @@ window.addEventListener('keydown', (event) => {
       if (!message && target === 'training-pickup') {
         scanner.equip();
         renderer.shadowMap.needsUpdate = true;
-        sound?.play('select');
+        sound?.play('equip');
       } else if (!message && isDialAction(target)) {
-        sound?.play('select');
+        sound?.play('dial');
       } else {
         sound?.play(message ? 'denied' : lab.doorState === 'unlocked' ? 'solved' : 'scan_clue');
       }
@@ -1004,14 +1010,14 @@ renderer.setAnimationLoop((time) => {
       updatePlayHud(room, target, time);
       if (room.digitalOnly && controller.bumped && time >= nextBumpSoundAt) {
         nextBumpSoundAt = time + 650;
-        sound?.play('move', null, 0.11);
+        sound?.play('bump');
       }
     } else if (!objective.textContent) {
       objective.textContent = 'R 또는 클릭으로 스캔하고 Tab으로 복원 기록을 확인하세요.';
       objective.hidden = false;
     }
     sound?.setListener(displayCamera.position, displayCamera.quaternion);
-    if (stepped) sound?.play(stage.room.art?.footsteps ?? 'step_hard', controller.root, FOOTSTEP_VOLUME);
+    if (stepped) sound?.play('step_resilient', controller.root, FOOTSTEP_VOLUME);
     if (hasEquipment(stage.room)) {
       scanner.update(dt, controller, reducedMotion);
       if (scanner.captureRequested && scan.state !== 'scanning') {
