@@ -3,7 +3,7 @@ import { sectionPuzzle } from './section-puzzle.js?v=hud';
 import { createLabArt, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { VOXEL_SIZE } from './config.js';
 import { darkPuzzle, perspectivePuzzle } from './lab-puzzles.js?v=p5';
-import { occlusionPuzzle } from './occlusion-puzzle.js';
+import { occlusionPuzzle } from './occlusion-puzzle.js?v=hidden-decks';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js?v=training-restored';
 import { signalCalibration } from './signal-calibration.js?v=point-cloud';
@@ -11,12 +11,12 @@ import { signalCalibration } from './signal-calibration.js?v=point-cloud';
 export const labs = [
   { id: 'calibration', title: 'Signal Calibration', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
   { id: 'dark', title: 'Dark Chamber', width: 14, depth: 14, startZ: 4, accent: 0xbc8740 },
-  { id: 'occlusion', title: 'Occlusion Lab', width: 18, depth: 16, startZ: 4, accent: 0xad684e },
+  { id: 'occlusion', title: 'Collapse Passage', width: 22, depth: 20, startZ: 8.25, floorY: -3.2, accent: 0xad684e },
   { id: 'perspective', title: 'Perspective Lab', width: 18, depth: 18, startZ: 3, accent: 0x527ea9 },
   { id: 'section', title: 'Section Lab', width: 16, depth: 14, startZ: 3, accent: 0x88739d },
 ];
 
-export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
+export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 }, pickup) {
   const voxelSize = id === 'calibration' || id === 'orientation' ? 0.04 : VOXEL_SIZE;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x202c34);
@@ -32,6 +32,11 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     mesh.scale.set(w, h, d);
     scene.add(mesh);
     if (solid) colliders.push({ type:'box', lo:[x-w/2,z-d/2], hi:[x+w/2,z+d/2], minY:y-h/2, height:y+h/2 });
+    return mesh;
+  }
+  function walkable(x, y, z, w, h, d, color) {
+    const mesh = box(x, y, z, w, h, d, color, true);
+    colliders.at(-1).walkable = true;
     return mesh;
   }
   function label(text, x, y, z, w, h, fontSize = 78) {
@@ -83,7 +88,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
   }
   const front = -depth/2;
   const side = (width-1.5)/2;
-  const floor = box(0, -0.08, -0.45, width, 0.16, depth + 0.9, 0x646f74);
+  const floor = box(0, floorY - 0.08, -0.45, width, 0.16, depth + 0.9, 0x646f74);
   const ceiling = box(0, 3.28, 0, width, 0.16, depth, 0xc4cecc);
   const walls = [{ mesh: box(0, 1.6, depth / 2, width, 3.2, 0.18, 0xadb9b8, true), span: width }];
   for (const sign of [-1, 1]) {
@@ -108,16 +113,17 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     })
     : id === 'dark' ? darkPuzzle(box, relief, label)
     : id === 'perspective' ? perspectivePuzzle(box)
-    : id === 'occlusion' ? occlusionPuzzle(box, label)
+    : id === 'occlusion' ? occlusionPuzzle({ box, label, walkable, sensorOnlyLayer: SENSOR_ONLY_LAYER })
     : id === 'section' ? sectionPuzzle(box, label, front) : null;
   for (const object of scene.children.slice(puzzleStart)) {
-    if (object.isMesh && !object.material.isMeshBasicMaterial) object.castShadow = true;
+    if (object.isMesh && !object.material.isMeshBasicMaterial && !object.userData.puzzleMoving) object.castShadow = true;
   }
   const answer = puzzle?.code;
   const keypad = answer ? box(1.48, 1.48, front + 0.21, 0.58, 0.70, 0.21, 0x31474d, true) : null;
   const screen = answer ? label('KEYPAD', 1.48, 1.55, front + 0.325, 0.53, 0.20) : null;
   const { decorate } = createLabArt({ id, title, width, depth, accent, scene, box, label, textures });
   const art = decorate(floor, ceiling, walls, door, keypad, screen);
+  if (id === 'occlusion') scene.fog = new THREE.Fog(0x202c34, 3.35, 12);
   scene.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
   ray.far = 2.2;
@@ -134,8 +140,8 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     ? { x: -1.2, z: startZ, yaw: -0.32 }
     : { x: 0, z: startZ, yaw: 0 };
   return {
-    scene, colliders, title, warnings: [], spawn,
-    bounds:new THREE.Box3(new THREE.Vector3(-width/2,0,front),new THREE.Vector3(width/2,3.2,depth/2)),
+    scene, colliders, title, warnings: [], spawn, floorY,
+    bounds:new THREE.Box3(new THREE.Vector3(-width/2,floorY,front),new THREE.Vector3(width/2,3.2,depth/2)),
     doorState:'locked', elapsed:0, failures:0,
     voxelSize,
     art,
@@ -149,6 +155,8 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     signalRouting: puzzle.signalRouting,
     tutorial,
     verifyProjection: !!puzzle.verifyProjection,
+    allowJump: puzzle.allowJump,
+    hasFallen: puzzle.hasFallen,
     get scannedRecords() { return puzzle.records?.filter(record => observed.has(record.id)); },
     sectionLayers: puzzle.sectionLayers,
     traceSection(id, x, z) {
@@ -255,7 +263,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     advance(dt,player) {
       if (this.doorState === 'locked' && puzzle.advance) {
         puzzle.advance(dt, player);
-        if (puzzle.isSolved()) this.doorState = 'unlocked';
+        if (puzzle.isSolved(this.observed)) this.doorState = 'unlocked';
       }
       if (this.doorState === 'unlocked') {
         this.doorState = 'opening';

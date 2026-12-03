@@ -67,14 +67,13 @@ export class StageManager {
       mapView.controls.saveState();
     }
     if (id === 'occlusion') {
-      mapView.topCamera.position.z = 0.8;
-      mapView.camera.position.set(4.4, 5, -6.25);
-      mapView.controls.target.set(-0.8, 0.5, -0.06);
+      mapView.camera.position.set(10.8, 14, 12.9);
+      mapView.controls.target.set(0, 0, 0);
       mapView.controls.update();
       mapView.controls.saveState();
     }
     this.current = { id, room, map, mapView };
-    this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y);
+    this.controller.setWorld(room.colliders, room.spawn, room.bounds.max.y, room.floorY);
     this.scan.attachStage(id, map, room, (range, timestamp) => mapView.markPoints(range, timestamp));
     this.sound?.setScene(room.scene);
     return this.current;

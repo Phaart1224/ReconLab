@@ -14,6 +14,7 @@ export class WalkingController {
   constructor(camera, colliders, spawn, ceiling = Infinity) {
     this.camera = camera;
     this.colliders = colliders;
+    this.floorY = 0;
     this.root = new Vector3(spawn.x, 0, spawn.z);
     this.yaw = spawn.yaw;
     this.pitch = 0;
@@ -53,8 +54,9 @@ export class WalkingController {
     this.update(0);
   }
 
-  setWorld(colliders, spawn, ceiling) {
+  setWorld(colliders, spawn, ceiling, floorY = 0) {
     this.colliders = colliders;
+    this.floorY = floorY;
     this.maximumFeetHeight = ceiling - PLAYER_HEIGHT;
     this.reset(spawn);
   }
@@ -104,7 +106,7 @@ export class WalkingController {
 
   supportHeight() {
     const { x, y, z } = this.root;
-    let height = 0;
+    let height = this.floorY;
     for (const collider of this.colliders) {
       if (!collider.walkable || collider.height <= height || collider.height > y + CONTACT_EPSILON) continue;
       if (collider.type === 'circle') {

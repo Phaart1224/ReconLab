@@ -1,192 +1,92 @@
-import { clue, segments } from './lab-puzzles.js?v=p5';
+import { clue } from './lab-puzzles.js?v=training-restored';
 
-const low = 0.10;
-const high = 0.43;
-const wireWidth = 0.16;
-const wireHeight = 0.08;
-const crossingX = -1.62;
-const crossingZ = -0.22;
+// Bounds are [left, right, far, near] in the horizontal plane.
+const docks = [
+  [-8.6, 8.6, 5.80, 10],
+  [-8.75, 8.75, -10.9, -5.65],
+];
+const decks = [
+  [4.12, 5.08, 1.45, 5.82],
+  [0.98, 5.08, 1.43, 2.40],
+  [0.54, 2.02, -0.43, 2.40],
+  [-5.58, 1.75, -0.65, 0.32],
+  [-5.65, -4.67, -2.25, 0.32],
+  [-7.72, -4.90, -2.28, -1.28],
+  [-7.72, -6.75, -4.54, -2.27],
+  [-7.72, -4.68, -4.55, -3.58],
+  [-5.65, -4.67, -5.70, -3.58],
+  // These branches end at the void or stop short of another deck.
+  [-4.83, -3.89, 3.42, 5.82],
+  [-0.46, 0.46, 4.02, 5.82],
+  [6.99, 7.94, 3.31, 5.82],
+  [5.07, 6.09, -0.95, 2.10],
+  [6.14, 7.10, -5.67, -1.65],
+  [0.62, 1.54, -2.24, -0.43],
+];
+// These appear continuous from above, but sit on different levels.
+const loweredDeck = [0.62, 1.54, -5.68, -2.21];
+const raisedDeck = [-4.74, -3.82, 0.70, 3.44];
 
-const booths = [
-  { id: 'a', digit: '2', x: 0, z: 1.28, opening: '-x', color: 0x79ead8, strokes: 'abged' },
-  { id: 'b', digit: '4', x: 2.65, z: -0.72, opening: '-z', color: 0xc9a5ff, strokes: 'fgbc' },
-  { id: 'c', digit: '7', x: -2.65, z: -1.45, opening: '+z', color: 0xffb957, strokes: 'abc' },
+const deckColor = 0x687576;
+const fascia = 0x3b4f53;
+const inspectionPoints = [
+  { id: 'east-joint', x: 2.82, z: 1.88 },
+  { id: 'outer-joint', x: -7.24, z: -2.84 },
+  { id: 'west-landing', x: -5.19, z: -4.21 },
 ];
 
-const nodes = {
-  start: [-3.75, low, 4.40],
-  'entry-tee': [-2.80, low, 4.40],
-  'entry-stop': [-2.80, low, 5.42],
-  'a-in': [-0.55, low, 1.58],
-  'a-out': [-0.55, low, 0.98],
-  'bridge-tee': [-1.05, low, crossingZ],
-  'bridge-rise': [-1.05, high, crossingZ],
-  'bridge-stop': [-2.10, high, crossingZ],
-  'b-in': [2.35, low, -1.32],
-  'b-out': [2.95, low, -1.32],
-  'c-in': [-2.95, low, -0.86],
-  'c-out': [-2.35, low, -0.86],
-  exit: [0.10, low, -4.05],
-};
-
-// The plan-view crossing has no node: the upper spur passes over C's lower outlet.
-const edges = [
-  ['start', 'entry-tee'],
-  ['entry-tee', 'entry-stop'],
-  ['entry-tee', 'a-in', [[-1.73, low, 4.40], [-1.73, low, 1.58]]],
-  ['a-in', 'a-out'],
-  ['a-out', 'bridge-tee', [[-1.05, low, 0.98]]],
-  ['bridge-tee', 'bridge-rise'],
-  ['bridge-rise', 'bridge-stop'],
-  ['bridge-tee', 'b-in', [[-1.05, low, -3.15], [2.35, low, -3.15]]],
-  ['b-in', 'b-out'],
-  ['b-out', 'c-in', [[2.95, low, -4.55], [-4.10, low, -4.55], [-4.10, low, 0.72], [-2.95, low, 0.72]]],
-  ['c-in', 'c-out'],
-  ['c-out', 'exit', [[-2.35, low, 0.26], [crossingX, low, 0.26], [crossingX, low, -4.05]]],
-];
-
-function routeCode(node, visited) {
-  if (node === 'exit') return '';
-  visited.add(node);
-  for (const [from, to] of edges) {
-    const next = node === from ? to : node === to ? from : null;
-    if (!next || visited.has(next)) continue;
-    const rest = routeCode(next, visited);
-    if (rest !== null) {
-      const digit = booths.find(({ id }) => node === id + '-in')?.digit ?? '';
-      return digit + rest;
-    }
+export function occlusionPuzzle({ box, label, walkable, sensorOnlyLayer }) {
+  function addDeck([left, right, far, near], height, visible) {
+    const width = right - left, depth = near - far;
+    const x = (left + right) / 2, z = (far + near) / 2;
+    const deck = walkable(x, height - 0.17, z, width, 0.34, depth, deckColor);
+    const trim = box(x, height - 0.255, z, width - 0.09, 0.12, depth - 0.09, fascia);
+    const supportHeight = height + 3;
+    const support = box(x, -3.2 + supportHeight / 2, z,
+      Math.min(width * 0.4, 1.15), supportHeight, Math.min(depth * 0.48, 1.32), 0x3c494e);
+    if (!visible) [deck, trim, support].forEach(mesh => mesh.layers.set(sensorOnlyLayer));
   }
-  return null;
-}
+  for (const dock of docks) addDeck(dock, 0, true);
+  for (const deck of decks) addDeck(deck, 0, false);
+  addDeck(loweredDeck, -0.86, false);
+  addDeck(raisedDeck, 0.87, false);
 
-const code = routeCode('start', new Set());
-
-function surface(id, count, x, y, z, width, depth) {
-  return clue(id, count, (px, py, pz) => Math.abs(py - y) <= 0.008
-    && Math.abs(px - x) <= width / 2 + 0.003 && Math.abs(pz - z) <= depth / 2 + 0.003);
-}
-
-function groupedClue(id, sections) {
-  const sectionAt = (x, y, z) => sections.find(section => section.contains(x, y, z));
-  return { ...clue(id, sections.reduce((sum, section) => sum + section.count, 0),
-    (x, y, z) => !!sectionAt(x, y, z)), sections, sectionAt };
-}
-
-const wireColor = 0xb98b51;
-const connectorColor = 0xf1ca81;
-const sleeveColor = 0x56646a;
-
-function buildBooth(box, { id, x, z, opening, color, strokes }) {
-  const boardHeight = 0.85;
-  const strokeHeight = 0.075;
-  const wallHeight = 1.86;
-  const offset = 0.82;
-  const wallColor = 0x35535d;
-  for (const sign of [-1, 1]) {
-    const face = sign === -1 ? '-' : '+';
-    if (opening !== face + 'x') {
-      box(x + sign * offset, wallHeight / 2, z, 0.13, wallHeight, 1.74, wallColor, true);
-    }
-    if (opening !== face + 'z') {
-      box(x, wallHeight / 2, z + sign * offset, 1.74, wallHeight, 0.13, wallColor, true);
-    }
+  for (const [x, z, w, d, height] of [
+    [3.13, 4.03, 0.22, 2.78, 2.24],
+    [-2.76, 4.72, 0.23, 2.20, 2.05],
+    [2.70, -0.12, 2.00, 0.23, 2.05],
+    [-3.62, -2.55, 0.24, 3.60, 2.21],
+    [6.20, -4.03, 0.21, 2.94, 1.86],
+  ]) {
+    box(x, height / 2 - 0.26, z, w, height, d, 0x405256, true);
+    box(x, height - 0.24, z, w + 0.06, 0.07, d + 0.06, 0x718083);
+    box(x, -1.72, z, Math.min(w, 0.56), 2.96, Math.min(d, 0.56), fascia);
   }
-  box(x, boardHeight / 2, z, 1.04, boardHeight, 1.18, 0x25323b, true);
-  const digit = [...strokes].map(stroke => {
-    const [u, v, width, height] = segments[stroke];
-    const cx = x + u * 0.84;
-    const cz = z - v * 0.52;
-    const w = width * 0.84;
-    const d = 'agd'.includes(stroke) ? 0.128 : height * 0.52;
-    box(cx, boardHeight + strokeHeight / 2, cz, w, strokeHeight, d, color, true);
-    return surface(stroke, 9, cx, boardHeight + strokeHeight, cz, w, d);
+
+  const clues = inspectionPoints.map(({ id, x, z }) => {
+    box(x, 0.022, z, 0.76, 0.044, 0.38, 0xc6ad70).layers.set(sensorOnlyLayer);
+    box(x, 0.047, z, 0.40, 0.062, 0.25, 0xe4ca8e).layers.set(sensorOnlyLayer);
+    return clue(id, 22, (px, y, pz) => Math.abs(px - x) <= 0.21
+      && Math.abs(y - 0.078) <= 0.011 && Math.abs(pz - z) <= 0.135);
   });
-  const ports = ['in', 'out'].map(side => {
-    const [px, , pz] = nodes[id + '-' + side];
-    box(px, 0.19, pz, 0.22, 0.38, 0.22, connectorColor);
-    return surface(side, 8, px, 0.38, pz, 0.22, 0.22);
-  });
-  return groupedClue('booth-' + id, [...digit, ...ports]);
-}
 
-function buildWires(box) {
-  for (const [from, to, bends = []] of edges) {
-    const path = [nodes[from], ...bends, nodes[to]];
-    for (let i = 1; i < path.length; i++) {
-      const [x1, y1, z1] = path[i - 1];
-      const [x2, y2, z2] = path[i];
-      box((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2,
-        Math.abs(x2 - x1) + wireWidth, Math.abs(y2 - y1) + wireHeight,
-        Math.abs(z2 - z1) + wireWidth, wireColor);
-    }
-  }
-}
-
-function buildTerminal(box, label, node) {
-  const [x, , z] = nodes[node];
-  const width = node === 'start' ? 0.58 : 0.50;
-  box(x, 0.10, z, width, 0.20, 0.30, connectorColor);
-  label(node.toUpperCase(), x, 0.201, z, width - 0.05, 0.23, 90).rotation.x = -Math.PI / 2;
-  return surface(node, 12, x, 0.201, z, width, 0.30);
-}
-
-function buildStop(box, node, acrossX) {
-  const [x, y, z] = nodes[node];
-  const [width, depth] = acrossX ? [0.24, 0.34] : [0.34, 0.24];
-  box(x, y, z, width, 0.16, depth, sleeveColor);
-  box(x, y + 0.09, z, width * 0.6, 0.04, depth * 0.6, 0xe28f67);
-  return surface(node, 8, x, y + 0.11, z, width * 0.6, depth * 0.6);
-}
-
-export function occlusionPuzzle(box, label) {
-  const clues = booths.map(booth => buildBooth(box, booth));
-  buildWires(box);
-  const [entryX, , entryZ] = nodes['entry-tee'];
-  box(entryX, 0.10, entryZ, 0.30, 0.16, 0.30, connectorColor);
-  const [bridgeX, , bridgeZ] = nodes['bridge-tee'];
-  box(bridgeX, 0.105, bridgeZ, 0.30, 0.17, 0.30, connectorColor);
-  box(bridgeX, high, bridgeZ, 0.23, 0.14, 0.23, connectorColor);
-  const [stopX, , stopZ] = nodes['bridge-stop'];
-  box(stopX, 0.195, stopZ, 0.11, 0.39, 0.12, sleeveColor);
-
-  clues.push(
-    buildTerminal(box, label, 'start'),
-    buildTerminal(box, label, 'exit'),
-    groupedClue('entry-branch', [
-      surface('entry-tee', 10, entryX, 0.18, entryZ, 0.30, 0.30),
-      buildStop(box, 'entry-stop', false),
-    ]),
-    groupedClue('bridge', [
-      surface('bridge-tee', 10, bridgeX, 0.19, bridgeZ, 0.30, 0.30),
-      surface('bridge-rise', 8, bridgeX, high + 0.07, bridgeZ, 0.23, 0.23),
-      surface('upper-wire', 12, crossingX, high + wireHeight / 2, crossingZ, 0.43, wireWidth),
-      surface('lower-wire', 12, crossingX, low + wireHeight / 2, crossingZ, wireWidth, 0.50),
-      buildStop(box, 'bridge-stop', true),
-    ]),
-  );
-  label('CIRCUIT TEST', 0, 1.61, 2.169, 1.42, 0.22, 82);
-  label('START → EXIT · 연결된 작업대 숫자 순서', 0, 1.35, 2.169, 1.42, 0.22, 55);
-  label('겹친 배선은 자유 보기에서 높이를 비교', 0, 1.10, 2.169, 1.42, 0.22, 52);
-
+  const exitSign = label('EXIT', 0, 2.55, -9.84, 0.93, 0.24);
+  exitSign.material.fog = false;
+  label('STRUCTURAL INSPECTION', -1.75, 1.55, 9.89, 1.65, 0.20).rotation.y = Math.PI;
+  let reachedExit = false;
   return {
     clues,
-    evidenceHeight: y => (y > 0.128 && y < 0.22) || (y > 0.37 && y < 0.55) || (y > 0.915 && y < 0.935),
-    code,
-    topViewWidth: 22,
-    terminalPrompt: 'START부터 EXIT까지 실제로 연결된 작업대의 숫자를 순서대로 입력하세요.',
-    incompleteMessage(ids) {
-      return booths.every(({ id }) => ids.includes('booth-' + id))
-        ? '일부 접합부의 기록이 부족합니다. 시작·종료 단자와 분기점, 높이가 다른 교차부를 스캔하세요.'
-        : '각 작업대의 돌출 숫자와 입·출력 단자를 스캔하세요.';
+    evidenceHeight: y => y >= 0.067 && y <= 0.089,
+    topViewWidth: 38,
+    allowJump: false,
+    hasFallen: player => player.y < -0.60,
+    advance(_dt, player) {
+      if (Math.abs(player.y) < 0.09 && player.z < -5.92 && Math.abs(player.x) <= 8.55) reachedExit = true;
     },
+    isSolved: observed => reachedExit && observed,
     instruction(ids, hint) {
-      const workbenches = ids.filter(id => id.startsWith('booth-')).length;
-      const progress = `작업대 ${workbenches}/3 · 접합부 ${ids.length - workbenches}/${clues.length - booths.length} · `;
-      if (hint === 3 || ids.length === clues.length) return progress + 'Tab의 상단 보기에서 경로를 찾고, 자유 보기로 겹친 배선의 높이를 비교하세요.';
-      if (hint === 2 || workbenches === booths.length) return progress + 'START와 EXIT, 분기와 교차부의 실제 연결을 스캔하세요.';
-      if (hint === 1) return progress + '작업대의 열린 쪽에서 돌출 숫자와 아래의 두 단자를 관측하세요.';
-      return progress + '작업대의 돌출 숫자와 배선 접합부를 R로 스캔하세요.';
+      if (reachedExit && ids.length < clues.length) return '구조 관측 기록이 부족합니다.';
+      return hint ? '복원된 발판은 여러 각도에서 확인할 수 있습니다.' : '붕괴 구역을 관측하세요.';
     },
   };
 }

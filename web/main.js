@@ -4,8 +4,8 @@ import {
   FOOTSTEP_VOLUME, MOUSE_SENSITIVITY, SENSOR_CAMERA_FAR, SENSOR_VFOV, SENSOR_HEIGHT, SENSOR_WIDTH,
 } from './config.js?v=wide';
 import { AdaptiveResolution } from './adaptive-resolution.js';
-import { MOVE_KEYS, WalkingController } from './controller.js?v=audio-assets';
-// import { FAST_KEYS } from './controller.js?v=audio-assets';
+import { MOVE_KEYS, WalkingController } from './controller.js?v=collapse';
+// import { FAST_KEYS } from './controller.js?v=collapse';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=p1';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=wide';
@@ -15,9 +15,9 @@ import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=revision-stage-3';
+import { createLab, labs } from './labs.js?v=revision-stage-4';
 import { ORIENTATION } from './orientation.js?v=training-restored';
-import { StageManager } from './stage-manager.js?v=revision-stage-3';
+import { StageManager } from './stage-manager.js?v=revision-stage-4';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -198,7 +198,7 @@ const levelDescriptions = {
   orientation: '이동, 스캐너 사용, 복원 보기와 장치 조작을 익힙니다.',
   calibration: '세 모듈의 방향 기록을 복원해 상대 회전을 해석하고 중앙 콘솔에서 검증합니다.',
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
-  occlusion: '가림막 너머 작업대와 배선 접합부를 관측합니다.',
+  occlusion: '무너진 통로의 발판을 복원해 출구까지 건넙니다.',
   perspective: '흩어진 구조물을 복원해 시점에 따라 달라지는 형태를 읽습니다.',
   section: '높이별 단면을 비교해 이어진 관로를 찾습니다.',
 };
@@ -389,7 +389,7 @@ function updateInterface() {
   mapTop.textContent = mapView?.topActive ? '자유 보기' : '상단 보기';
   mapTop.setAttribute('aria-pressed', String(!!mapView?.topActive));
   mapControlsHelp.textContent = mapView?.topActive
-    ? (room?.sectionLayers ? 'IN → 모서리 → OUT 순서로 클릭' : '겹친 배선은 자유 보기에서 높이를 비교하세요')
+    ? (room?.sectionLayers ? '클릭해서 관로 표시' : '상단 보기')
     : stage?.id === 'occlusion' ? '드래그 회전 · 우클릭 드래그 이동 · 휠 확대/축소' : '드래그 회전 · 휠 확대/축소';
   mapRegister.hidden = !(viewing && orthographic && room?.verifyProjection && !finished && room.doorState === 'locked');
   mapRegister.disabled = !(room?.observed && mapView?.projectionAligned());
@@ -832,7 +832,7 @@ window.addEventListener('keydown', (event) => {
   //   controller.keys.add(event.code);
   } else if (event.code === 'Space') {
     event.preventDefault();
-    if (!event.repeat) controller.jump();
+    if (!event.repeat && lab?.allowJump !== false) controller.jump();
   } else if (event.code === 'KeyR' && !event.repeat) {
     toggleScan();
   } else if (event.code === 'KeyF' && !event.repeat) {
@@ -1015,6 +1015,13 @@ renderer.setAnimationLoop((time) => {
     const stepped = controller.update(dt);
     if (stage.room.title) {
       const room = stage.room;
+      if (room.hasFallen?.(controller.root)) {
+        pauseCapture();
+        controller.reset(room.spawn);
+        puzzleFeedback = '발판에서 떨어져 시작 지점으로 돌아왔습니다.';
+        feedbackUntil = time + 2200;
+        sound?.play('denied');
+      }
       const priorDoor = room.doorState;
       if (room.advance(dt, controller.root)) { void exitLab(stage); return; }
       if (priorDoor !== room.doorState) {
