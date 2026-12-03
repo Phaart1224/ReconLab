@@ -247,7 +247,7 @@ export function createLabArt({ id, title, width, depth, accent, scene, box, labe
     stateLight.material = new THREE.MeshBasicMaterial({ color: 0xffbc68 });
     stateLight.layers.set(DISPLAY_ONLY_LAYER);
 
-    // Guides and vents are placed on the boundary so they preserve walking clearances.
+    // Guides are placed on the boundary so they preserve walking clearances.
     for (const side of [-1, 1]) {
       box(side * (halfWidth - 0.33), 0.005, 0, 0.055, 0.009, depth - 0.44, accent);
       box(side * 0.62, 0.008, front + 0.66, 0.041, 0.010, 1.12, accent);

@@ -9,15 +9,15 @@ import { MOVE_KEYS, WalkingController } from './controller.js?v=audio-assets';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=p1';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=wide';
-import { ScannerViewmodel } from './scanner-viewmodel.js?v=p4';
+import { ScannerViewmodel } from './scanner-viewmodel.js?v=collapse';
 import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=p5';
-import { ORIENTATION } from './orientation.js';
-import { StageManager } from './stage-manager.js?v=p5';
+import { createLab, labs } from './labs.js?v=revision-stage-2';
+import { ORIENTATION } from './orientation.js?v=training-restored';
+import { StageManager } from './stage-manager.js?v=revision-stage-2';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -191,7 +191,7 @@ const stages = new StageManager({
 });
 
 const levelDescriptions = {
-  orientation: '장비를 받아 이동, 공간 복원, 복원 기록 관찰과 장치 조작을 익힙니다.',
+  orientation: '이동, 스캐너 사용, 복원 보기와 장치 조작을 익힙니다.',
   calibration: '세 모듈의 방향 기록을 복원해 상대 회전을 해석하고 중앙 콘솔에서 검증합니다.',
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
   occlusion: '가림막 너머 작업대와 배선 접합부를 관측합니다.',
@@ -201,7 +201,7 @@ const levelDescriptions = {
 const stageButtons = new Map();
 const stageNumber = id => String(campaign.indexOf(id) + 1).padStart(2, '0');
 const canEnterStage = id => id === ORIENTATION.id || debugStages || stages.completed.has(id)
-  || ((stages.orientationCompleted || stages.completed.size > 0) && id === stages.continueId);
+  || (stages.hasProgress && id === stages.continueId);
 for (const lab of labEntries) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -231,7 +231,6 @@ function updateStageDirectory() {
     status.textContent = completed ? '완료' : button.disabled ? '잠김' : '';
   }
   const lab = labEntries.find(item => item.id === selectedStage);
-  document.getElementById('stage-number').textContent = 'LAB ' + stageNumber(lab.id);
   document.getElementById('stage-name').textContent = lab.title;
   document.getElementById('stage-description').textContent = levelDescriptions[lab.id];
   stageEnter.disabled = !canEnterStage(lab.id);
@@ -301,7 +300,7 @@ terminal.addEventListener('close', () => {
 const isLocked = () => document.pointerLockElement === canvas;
 const isPlaying = () => session.mode === SessionMode.PLAY && isLocked() && !document.hidden;
 const isViewing = () => finished || session.mode === SessionMode.VIEWER;
-const hasEquipment = (room = stages.current?.room) => room?.tutorial?.equipped !== false;
+const hasEquipment = (room = stages.current?.room) => !!room && room.tutorial?.equipped !== false;
 const canViewRoom = room => !!room && !room.liveScan && (!room.tutorial || (room.observed && room.tutorial.sawDigital));
 
 function updateScanHud() {
@@ -338,7 +337,7 @@ function updateInterface() {
   stageScreen.hidden = !choosing;
   pauseMenu.hidden = !(paused || ready || (fixture && (error || loading)));
   newGameButton.disabled = loading || error;
-  continueButton.disabled = loading || error || stages.completed.size === 0 || stages.campaignComplete;
+  continueButton.disabled = loading || error || !stages.hasProgress || stages.campaignComplete;
   stageChoice.disabled = loading || error;
   trainingEntry.disabled = loading || error;
   titleSettings.disabled = loading;
@@ -388,15 +387,13 @@ function updateInterface() {
   document.querySelector('#viewer-key').hidden = viewerKeyHint.hidden;
   restartButton.hidden = !paused;
   const name = stage?.room.title ?? (fixture ? '거실 복원 실험' : '');
-  const stageTitle = stage?.room.title ? `${stageNumber(stage.id)} / ${name}` : name;
-  document.getElementById('pause-title').textContent = paused ? '일시정지' : name || '실험실 입장';
-  description.textContent = paused ? stageTitle : ready ? '버튼을 눌러 마우스를 잠그고 입장합니다.' : '';
-  if (paused && stage?.room.doorState === 'unlocked') {
-    description.textContent = '잠금이 풀렸습니다. 계속 걷기를 눌러 출구로 이동하세요.';
-  }
+  const stageTitle = stage?.room.title ? `${stageNumber(stage.id)} ${name}` : name;
+  document.getElementById('pause-title').textContent = paused ? '일시정지' : stageTitle;
+  description.textContent = paused ? stageTitle : '';
+  description.hidden = !paused;
   missionTitle.textContent = stageTitle;
   missionTitle.hidden = viewing || !name;
-  startButton.textContent = error ? '다시 불러오기' : (paused ? '계속 걷기' : '걷기 시작');
+  startButton.textContent = error ? '다시 불러오기' : (paused ? '플레이 계속' : '플레이 시작');
   startButton.disabled = loading;
   mapOpen.hidden = !(paused || (ready && fixture)) || !canViewRoom(room);
   mapOpen.disabled = !session.canStart || !canViewRoom(room);
@@ -508,7 +505,7 @@ function lockFailed(error) {
     startButton.focus({ preventScroll: true });
   }
   const detail = error?.message ? ` (${error.message})` : '';
-  startStatus.textContent = `마우스를 잠글 수 없습니다. 잠시 뒤 걷기 버튼을 다시 눌러주세요.${detail}`;
+  startStatus.textContent = `마우스를 잠글 수 없습니다. 잠시 뒤 다시 시도해 주세요.${detail}`;
 }
 
 function startWalking() {
@@ -872,7 +869,7 @@ async function loadRoom(restart = false, id = fixture ?? stages.continueId, next
     if (!stage) return;
     sceneWarning.textContent = [...stage.room.warnings, equipmentWarning].filter(Boolean).join(' ');
     // Allocate the point buffers and compile the viewer shaders during stage loading.
-    stage.mapView.render(renderer);
+    stage.mapView?.render(renderer);
     renderer.shadowMap.needsUpdate = true;
     if (stage.room.digitalOnly) stage.mapView.render(renderer, displayCamera);
     else renderer.render(stage.room.scene, displayCamera);
@@ -896,10 +893,7 @@ function captureFrame(stage) {
   pending?.then(result => {
     if (!result || stages.current !== stage || !scan.isCurrent(result.frame)) return;
     if (result.hasPoints || stage.room.liveScan) scanner.signalCapture();
-    if (stage.room.clueCount > priorClues) {
-      objectiveUntil = performance.now() + 6500;
-      sound?.play('scan_clue');
-    }
+    if (stage.room.clueCount > priorClues) sound?.play('scan_clue');
     if (!stage.room.liveScan) {
       stage.mapView.addFrame(result.frame);
       latestPreviewFrame = result.frame;
@@ -969,6 +963,7 @@ function updatePlayHud(room, target, time) {
   if (objective.textContent !== text) objective.textContent = text;
   if (objective.hidden !== !showObjective) objective.hidden = !showObjective;
   if (missionTitle.hidden !== !showObjective) missionTitle.hidden = !showObjective;
+  if (missionNote.hidden !== !showObjective) missionNote.hidden = !showObjective;
 }
 
 let previousTime;
@@ -1039,7 +1034,8 @@ renderer.setAnimationLoop((time) => {
   }
   else renderer.render(stage.room.scene, displayCamera);
   if (playing && hasEquipment(stage.room)) {
-    scanner.updateScreen(time, { stageId: stage.id, clueCount: stage.room.clueCount, clueTotal: stage.room.clueTotal,
+    scanner.updateScreen(time, { stageId: stage.id, stageTitle: stage.room.title,
+      clueCount: stage.room.clueCount, clueTotal: stage.room.clueTotal,
       status: scanner.status(scan.state, captureFailed), points: stage.map.size, diagnostics: debugStages,
       signalRouting: stage.room.signalRouting });
     scanner.render(renderer);

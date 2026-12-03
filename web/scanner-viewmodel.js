@@ -202,8 +202,8 @@ export class ScannerViewmodel {
     );
   }
 
-  updateScreen(now, { stageId, status, points, clueCount, clueTotal, diagnostics = false, signalRouting }) {
-    const stage = stageId.replaceAll('-', ' ').toUpperCase();
+  updateScreen(now, { stageId, stageTitle, status, points, clueCount, clueTotal, diagnostics = false, signalRouting }) {
+    const stage = (stageTitle ?? stageId.replaceAll('-', ' ')).toUpperCase();
     const signal = signalRouting?.current;
     const changed = status !== this.screenStatus || stage !== this.screenStage || clueCount !== this.screenClues
       || signal !== this.screenSignal;

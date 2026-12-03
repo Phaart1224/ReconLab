@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { sectionPuzzle } from './section-puzzle.js?v=wide';
+import { sectionPuzzle } from './section-puzzle.js?v=hud';
 import { createLabArt, DISPLAY_ONLY_LAYER } from './lab-art.js?v=p2';
 import { VOXEL_SIZE } from './config.js';
 import { darkPuzzle, perspectivePuzzle } from './lab-puzzles.js?v=p5';
 import { occlusionPuzzle } from './occlusion-puzzle.js';
 import { voxelKey } from './mapper.js?v=wide';
-import { orientationPuzzle } from './orientation.js';
+import { orientationPuzzle } from './orientation.js?v=training-restored';
 import { signalCalibration } from './signal-calibration.js';
 
 export const labs = [
@@ -159,7 +159,7 @@ export function createLab({ id, title, width, depth, startZ, accent }, pickup) {
     get clueCount() { return observed.size; },
     clueTotal: clues.length,
     instruction(hint) {
-      if (this.doorState !== 'locked') return '시작 지점 반대편의 열린 출구로 이동하세요.';
+      if (this.doorState !== 'locked') return '출입문 잠금이 해제됐습니다.';
       return puzzle.instruction([...observed], hint);
     },
     reviewRecord() { if (this.observed) puzzle.review?.(); },

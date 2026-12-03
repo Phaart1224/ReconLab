@@ -9,6 +9,7 @@
   --ready: #9cb99a;
   --warning: #dfae86;
   --accent: #c4ad68;
+  --interface-font: "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif;
   background: #101412;
   color: var(--text);
 }
@@ -133,12 +134,21 @@ body {
 }
 
 #campaign-status,
-.front-status p,
-#walk-description,
-#stage-description {
+.front-status p {
   color: var(--muted-text);
   font-size: clamp(11px, 1.1cqw, 15px);
   line-height: 1.5;
+}
+
+#walk-description,
+#stage-description {
+  color: #cbd3c7;
+  font-family: var(--interface-font);
+  font-size: clamp(13px, 1.38cqw, 18px);
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0.015em;
+  overflow-wrap: break-word;
 }
 
 .front-status {
@@ -198,15 +208,11 @@ body {
 }
 
 .stage-index,
-#stage-number,
-#mission-title,
-#live-signal,
 kbd {
   font-family: ui-monospace, monospace;
 }
 
-.stage-index,
-#stage-number {
+.stage-index {
   color: var(--accent);
 }
 
@@ -222,10 +228,6 @@ kbd {
   background: rgb(17 23 20 / 91%);
 }
 
-#stage-number {
-  margin: 0 0 10px;
-  font-size: clamp(10px, 1.12cqw, 15px);
-}
 
 #stage-name {
   margin: 0;
@@ -373,46 +375,75 @@ button:focus-visible,
   padding: 0 4px;
   border: 1px solid #a6986e;
   color: #ead49f;
+  font-family: inherit;
+}
+
+#mission-note,
+#live-signal,
+#interaction-prompt,
+#scan-hud,
+#sensor-preview,
+#map-menu {
+  font-family: var(--interface-font);
 }
 
 #mission-note,
 #live-signal {
+  --hud-edge: clamp(12px, 3cqw, 36px);
   position: absolute;
   z-index: 1;
   pointer-events: none;
+  top: var(--hud-edge);
+  right: var(--hud-edge);
+  padding: 8px 11px;
+  border-radius: 3px;
+  background: rgb(16 24 26 / 87%);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 22%);
   font-size: clamp(11px, 1.12cqw, 15px);
 }
 
 #mission-note {
-  top: clamp(12px, 3cqw, 36px);
-  left: clamp(12px, 3.5cqw, 46px);
-  max-width: min(50%, 510px);
+  max-width: min(52%, 400px);
+  border-right: 2px solid var(--accent);
   color: #f3f0e2;
-  text-shadow: 0 1px 4px #000, 0 1px 12px #000;
 }
 
 #mission-note p {
-  margin: 0 0 6px;
+  margin: 0;
   line-height: 1.42;
 }
 
-#mission-title {
+#mission-note #mission-title {
+  margin-bottom: 3px;
   color: #daca96;
   font-size: 0.89em;
-  text-transform: uppercase;
 }
 
-#mission-note.in-viewer {
-  top: 12px;
-  left: 12px;
+#viewport:has(#live-signal:not([hidden])) #mission-note:not(.in-viewer) {
+  top: calc(var(--hud-edge) + 3em);
+}
+
+#viewport:has(#sensor-preview:not([hidden])) #mission-note.in-viewer {
+  right: auto;
+  left: var(--hud-edge);
+  border-right: 0;
+  border-left: 2px solid var(--accent);
 }
 
 #live-signal {
-  top: 6%;
-  right: 4%;
-  padding: 5px 8px;
   color: #d1e2ce;
-  border-left: 1px solid var(--ready);
+  border-right: 2px solid var(--ready);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #mission-note:not([hidden]) {
+    animation: notice-enter 180ms ease-out both;
+  }
+}
+
+@keyframes notice-enter {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 #reticle {
@@ -601,7 +632,8 @@ button:focus-visible,
 
 #viewport.is-playing:has(#reticle.scanning) #scan-window { opacity: 1; }
 
-#map-section-controls select {
+#map-section-controls select,
+#map-record-controls select {
   margin-left: 4px;
   padding: 6px 8px;
   color: #e4f4f7;

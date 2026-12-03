@@ -84,6 +84,10 @@ export class StageManager {
     return this.sequence.find(id => !this.completed.has(id)) ?? this.sequence.at(-1);
   }
 
+  get hasProgress() {
+    return this.orientationCompleted || this.completed.size > 0;
+  }
+
   get campaignComplete() {
     return this.sequence.length > 0 && this.completed.size === this.sequence.length;
   }

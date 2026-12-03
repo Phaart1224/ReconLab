@@ -1,4 +1,4 @@
-import { calibrationPuzzle } from './lab-puzzles.js?v=p5';
+import { calibrationPuzzle } from './lab-puzzles.js?v=training-restored';
 import { RotaryDial } from './rotary-dial.js';
 
 export const ORIENTATION = { id: 'orientation', title: 'Orientation', width: 6, depth: 12, startZ: 5.0, accent: 0x438e85 };
@@ -19,8 +19,6 @@ export function orientationPuzzle({ box, relief, label, scene, front, pickup }) 
   }
 
   for (let z = 4.55; z > 2.35; z -= 0.32) box(0.14, 0.007, z, 0.07, 0.012, 0.18, 0xd6be7c);
-  label('EQUIPMENT', 2.891, 1.95, 3.10, 1.28, 0.20).rotation.y = -Math.PI / 2;
-  label('RECONSTRUCTION', -2.891, 1.95, 0, 1.97, 0.20).rotation.y = Math.PI / 2;
   const dial = new RotaryDial({ x: -1.70, y: 1.30, z: front + 0.24, initialStep: 2, action: 'training-dial' });
   scene.add(dial.frame);
   const dialLabel = label('ALIGN TO ZERO', -1.70, 1.86, front + 0.12, 1.46, 0.17);
@@ -50,7 +48,7 @@ export function orientationPuzzle({ box, relief, label, scene, front, pickup }) 
     viewerInstruction() {
       if (!orbited) return '왼쪽 버튼으로 드래그해 복원된 표식의 양면을 확인하세요.';
       if (!zoomed) return '휠로 확대하거나 축소해 표식의 형태를 살펴보세요.';
-      return '관찰 완료 · Tab 또는 보행으로 돌아가기를 눌러주세요.';
+      return '관찰 완료 · Tab 또는 실험실로 돌아가기를 눌러주세요.';
     },
   };
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css?v=p1">
+  <link rel="stylesheet" href="./styles.css?v=forced-perspective">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -16,7 +16,7 @@
   </script>
 </head>
 <body>
-  <main id="viewport" aria-label="ReconLab 실내 보행">
+  <main id="viewport" aria-label="ReconLab 실험실">
     <div id="scan-window" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div id="reticle" aria-hidden="true" hidden></div>
     <div id="walk-hud" hidden>
@@ -45,14 +45,14 @@
       </figure>
     </aside>
     <div id="map-menu" hidden>
-      <p id="map-empty">보행 모드에서 R 키로 스캔을 시작하세요.</p>
+      <p id="map-empty">실험실에서 R 키로 스캔을 시작하세요.</p>
       <p id="ending-title" hidden>시설 탈출 완료 · 마지막 복원 기록</p>
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
       <button id="map-register" type="button" hidden disabled>투영 등록</button>
       <label id="map-section-controls" hidden>단면 <select id="map-section"></select></label>
       <button id="map-replay" type="button" hidden>다시 플레이</button>
-      <button id="map-back" type="button">보행으로 돌아가기</button>
+      <button id="map-back" type="button">실험실로 돌아가기</button>
       <button id="map-reset" type="button" disabled>복원 초기화</button>
       <span id="map-controls-help">드래그 회전 · 휠 확대/축소</span>
     </div>
@@ -76,17 +76,16 @@
           <button id="stage-back" class="text-button" type="button">메인 메뉴</button>
         </div>
         <div class="stage-detail">
-          <p id="stage-number"></p>
           <h3 id="stage-name"></h3>
           <p id="stage-description"></p>
-          <button id="stage-enter" class="action-button" type="button">실험실 입장</button>
+          <button id="stage-enter" class="action-button" type="button">시작</button>
         </div>
       </section>
       <section id="pause-menu" aria-labelledby="pause-title" hidden>
         <h2 id="pause-title">일시정지</h2>
-        <p id="walk-description"></p>
-        <nav class="game-menu" aria-label="보행 메뉴">
-          <button id="walk-start" class="primary-action" type="button" disabled>계속 걷기</button>
+        <p id="walk-description" hidden></p>
+        <nav class="game-menu" aria-label="실험실 메뉴">
+          <button id="walk-start" class="primary-action" type="button" disabled>플레이 계속</button>
           <button id="map-open" type="button">복원 보기</button>
           <button id="restart-open" type="button">현재 실험실 다시 시작</button>
           <button id="controls-open" type="button">조작법</button>
@@ -109,7 +108,7 @@
         <input id="master-volume" type="range" min="0" max="100" step="5" value="100">
       </label>
       <label class="check-setting"><input id="mute" type="checkbox"> 음소거</label>
-      <label class="check-setting"><input id="head-bob" type="checkbox" checked> 보행 및 장비 흔들림 효과</label>
+      <label class="check-setting"><input id="head-bob" type="checkbox" checked> 이동 및 장비 흔들림 효과</label>
       <form method="dialog"><button class="action-button" type="submit">닫기</button></form>
     </dialog>
     <dialog id="controls-dialog" class="game-dialog" aria-labelledby="controls-title">
@@ -169,7 +168,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=revision-stage-1').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=revision-stage-2').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>

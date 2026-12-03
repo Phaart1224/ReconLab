@@ -120,11 +120,8 @@ export function sectionPuzzle(box, label, front) {
       if (!retainedLayer) return '상단 단면에서 IN부터 OUT까지 관로를 먼저 등록하세요.';
       return target === retainedLayer ? '' : '등록한 관로와 다른 층입니다.';
     },
-    instruction(ids, hint) {
-      if (hint >= 2) return '상단 단면에서 IN부터 관로가 꺾이는 곳과 OUT을 차례로 누르세요.';
-      if (hint === 1) return '한쪽에서 가려진 관로는 장치 반대편에서 스캔하세요.';
-      return ids.length === clues.length ? 'Tab · 연결된 층을 찾아 관로를 등록하세요.'
-        : '분석 ' + ids.length + '/3층 · R로 장치 앞뒤 관측 · H 힌트';
+    instruction(_ids, hint) {
+      return hint ? '복원 화면에서 보기 옵션을 바꿀 수 있습니다.' : '보관 구역을 둘러보세요.';
     },
   };
 }
