@@ -15,9 +15,9 @@ import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=perspective-controls';
+import { createLab, labs } from './labs.js?v=interlock';
 import { ORIENTATION } from './orientation.js?v=training-restored';
-import { StageManager } from './stage-manager.js?v=forced-perspective';
+import { StageManager } from './stage-manager.js?v=interlock';
 
 const viewport = document.getElementById('viewport');
 const menu = document.getElementById('walk-menu');
@@ -68,8 +68,7 @@ const mapTop = document.querySelector('#map-top');
 const mapControlsHelp = document.querySelector('#map-controls-help');
 const recordControls = document.querySelector('#map-record-controls');
 const recordSelect = document.querySelector('#map-record-target');
-const sectionControls = document.querySelector('#map-section-controls');
-const sectionSelect = document.querySelector('#map-section');
+const recordLabel = document.querySelector('#map-record-label');
 const mapBack = document.getElementById('map-back');
 const mapReset = document.getElementById('map-reset');
 const previews = document.getElementById('sensor-preview');
@@ -196,7 +195,7 @@ const levelDescriptions = {
   dark: '스캐너가 비추는 표면을 따라 어두운 실험실을 탐색합니다.',
   occlusion: '무너진 통로의 발판을 복원해 출구까지 건넙니다.',
   perspective: '원근감을 이용해 광학 장치를 조립합니다.',
-  section: '높이별 단면을 비교해 이어진 관로를 찾습니다.',
+  section: '가이드 플레이트를 복원하고 격리 장치의 잠금봉을 해제합니다.',
 };
 const stageButtons = new Map();
 const stageNumber = id => String(campaign.indexOf(id) + 1).padStart(2, '0');
@@ -364,15 +363,6 @@ function updateInterface() {
     }
     recordSelect.value = mapView.recordFocus ?? '';
   }
-  sectionControls.hidden = !(viewing && room?.sectionLayers);
-  if (!sectionControls.hidden) {
-    const selected = mapView.section?.id ?? '';
-    if (!sectionSelect.options.length) {
-      sectionSelect.add(new Option('전체 높이', ''));
-      for (const section of room.sectionLayers) sectionSelect.add(new Option(section.label, section.id));
-    }
-    sectionSelect.value = selected;
-  }
   const orthographic = !!mapView?.viewerCamera.isOrthographicCamera;
   mapProjection.hidden = !mapView?.orthographicViewer;
   mapProjection.textContent = orthographic ? '원근 보기' : '직교 보기';
@@ -380,9 +370,10 @@ function updateInterface() {
   mapTop.hidden = !mapView?.topViewer;
   mapTop.textContent = mapView?.topActive ? '자유 보기' : '상단 보기';
   mapTop.setAttribute('aria-pressed', String(!!mapView?.topActive));
-  mapControlsHelp.textContent = mapView?.topActive
-    ? (room?.sectionLayers ? '클릭해서 관로 표시' : '상단 보기')
-    : stage?.id === 'occlusion' ? '드래그 회전 · 우클릭 드래그 이동 · 휠 확대/축소' : '드래그 회전 · 휠 확대/축소';
+  mapControlsHelp.textContent = room?.mechanismStatus
+    ? `${room.mechanismStatus}  ·  원은 코어  ·  X자 칸은 막힘  ·  금색은 소켓`
+    : mapView?.topActive ? '상단 보기'
+      : stage?.id === 'occlusion' ? '드래그 회전 · 우클릭 드래그 이동 · 휠 확대/축소' : '드래그 회전 · 휠 확대/축소';
   switchViewHint.hidden = !!room?.digitalOnly;
   document.querySelector('#switch-view-key').hidden = switchViewHint.hidden;
   viewerKeyHint.hidden = !!room?.liveScan;
@@ -406,7 +397,7 @@ function updateInterface() {
     objective.textContent = records?.length && !hint ? '복원 기록을 확인할 수 있습니다.' : room.instruction(hint);
   }
   if (viewing && room?.topViewer) objective.textContent = room.instruction(hint);
-  if (viewing && room?.carryRig) objective.textContent = room.instruction(hint);
+  if (viewing && (room?.carryRig || room?.mechanismStatus)) objective.textContent = room.instruction(hint);
   updateScanHud();
 }
 
@@ -424,6 +415,8 @@ function openViewer() {
   if (!session.canStart && !isPlaying()) return;
   const stage = stages.current;
   if (!canViewRoom(stage?.room)) return;
+  const guide = stage.room.scannedRecords?.find(record => record.id === stage.room.activeGuide);
+  if (guide) stage.mapView.focusRecord(guide);
   stage.mapView.viewerDirty = true;
   if (latestPreviewFrame) preview.update(latestPreviewFrame);
   session.openViewer();
@@ -452,8 +445,6 @@ function resetMap() {
   stages.current?.room.resetObservations?.();
   if (stages.current?.room.tutorial) session.worldMode = WorldMode.REALITY;
   if (stages.current?.mapView?.recordFocus) stages.current.mapView.focusRecord(null);
-  stages.current?.mapView?.setSection(null);
-  if (stages.current?.room.sectionLayers) sectionSelect.value = '';
   stages.current?.mapView?.reset();
   latestPreviewFrame = null;
   preview.reset();
@@ -635,10 +626,8 @@ document.getElementById('return-title').addEventListener('click', () => {
 });
 document.getElementById('menu-load-retry').addEventListener('click', () => location.reload());
 
-let tracePointer;
 let trainingDrag;
 canvas.addEventListener('pointerdown', event => {
-  tracePointer = [event.clientX, event.clientY];
   const stage = stages.current;
   if (!event.isTrusted || event.button !== 0 || !isViewing() || !stage?.room.tutorial || !canViewRoom(stage.room)) return;
   const controls = stage.mapView.controls;
@@ -677,19 +666,8 @@ canvas.addEventListener('wheel', event => {
   const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
   rig.changeDistance(pixels);
 }, { passive: false });
-canvas.addEventListener('click', event => {
-  if (isViewing()) {
-    const stage = stages.current;
-    const view = stage.mapView;
-    if (!stage.room.sectionLayers || !view.topActive || !view.section) return;
-    if (!tracePointer || Math.hypot(event.clientX - tracePointer[0], event.clientY - tracePointer[1]) > 5) return;
-    const bounds = canvas.getBoundingClientRect();
-    const point = view.sectionPoint(2 * (event.clientX - bounds.left) / bounds.width - 1,
-      1 - 2 * (event.clientY - bounds.top) / bounds.height);
-    const result = stage.room.traceSection(view.section.id, point.x, point.z);
-    objective.textContent = result.message;
-    if (result.marks) view.setSectionTrace(result.marks);
-  } else if (isPlaying()) toggleScan();
+canvas.addEventListener('click', () => {
+  if (isPlaying()) toggleScan();
   else if (session.mode === SessionMode.READY || session.mode === SessionMode.PAUSE) startWalking();
 });
 mapOpen.addEventListener('click', openViewer);
@@ -700,12 +678,6 @@ recordSelect.addEventListener('change', () => {
   const record = stage.room.scannedRecords.find(item => item.id === recordSelect.value);
   stage.mapView.focusRecord(record);
   updateInterface();
-  canvas.focus({ preventScroll: true });
-});
-sectionSelect.addEventListener('change', () => {
-  const stage = stages.current;
-  stage.room.resetSectionTrace();
-  stage.mapView.setSection(stage.room.sectionLayers.find(section => section.id === sectionSelect.value) ?? null);
   canvas.focus({ preventScroll: true });
 });
 mapProjection.addEventListener('click', () => {
@@ -800,13 +772,15 @@ window.addEventListener('keydown', (event) => {
     } else if (target !== null) {
       const message = lab.use(target, event.shiftKey ? -1 : 1);
       puzzleFeedback = message;
-      feedbackUntil = performance.now() + (target === 'perspective-mount' ? 3200 : 1800);
+      feedbackUntil = performance.now() + (target === 'perspective-mount' || lab.interaction ? 3200 : 1800);
       if (!message && target === 'training-pickup') {
         scanner.equip();
         renderer.shadowMap.needsUpdate = true;
         sound?.play('equip');
       } else if (!message && isDialAction(target)) {
         sound?.play('dial');
+      } else if (!message && lab.interaction?.(target)) {
+        sound?.play(target === 'interlock-transfer' ? 'door_latch' : 'dial');
       } else if (!message && target === 'perspective-mount' && lab.doorState === 'locked') {
         sound?.play('door_latch');
       } else {
@@ -855,7 +829,6 @@ async function loadRoom(restart = false, id = fixture ?? stages.continueId, next
   trainingDrag = null;
   hint = 0;
   feedbackUntil = 0;
-  sectionSelect.replaceChildren();
   nextBumpSoundAt = 0;
   objective.textContent = '';
   session.beginLoading();
@@ -881,6 +854,9 @@ async function loadRoom(restart = false, id = fixture ?? stages.continueId, next
       equipment,
     ]);
     if (!stage) return;
+    recordLabel.textContent = stage.room.mechanismStatus ? '플레이트' : '모듈';
+    recordSelect.replaceChildren(new Option('전체', ''), ...(stage.room.records ?? []).map(record =>
+      new Option(record.id, record.id)));
     sceneWarning.textContent = [...stage.room.warnings, equipmentWarning].filter(Boolean).join(' ');
     // Allocate the point buffers and compile the viewer shaders during stage loading.
     stage.mapView?.render(renderer);
@@ -952,12 +928,12 @@ function isDialAction(target) {
 function updatePlayHud(room, target, time) {
   const signalDial = typeof target === 'string' && target.startsWith('signal-dial-');
   const key = signalDial ? 'E ↻ · Shift+E ↺' : 'E';
-  const action = target === 'signal-reset' ? '신호 재설정'
+  const action = room.interaction?.(target) ?? (target === 'signal-reset' ? '신호 재설정'
     : target === 'keypad' ? '단말기 사용' : typeof target === 'number' ? '릴레이에 신호 보내기'
     : target === 'training-pickup' ? 'RS-01 획득' : isDialAction(target) ? '다이얼 회전'
       : target === 'signal-verify' ? '보정 검증' : target === 'perspective-mount'
         ? `장착 · ${room.carryRig.distance.toFixed(2)}m · 휠 ↑ 가까이 ↓ 멀리 · T 회전 · X 반환`
-        : target?.startsWith?.('perspective-pick-') ? '모듈 들기' : target !== null ? '패널 선택' : '';
+        : target?.startsWith?.('perspective-pick-') ? '모듈 들기' : target !== null ? '패널 선택' : '');
   if (interactionLabel.textContent !== action) interactionLabel.textContent = action;
   if (interactionKey.textContent !== key) interactionKey.textContent = key;
   if (interaction.hidden !== !action) interaction.hidden = !action;
@@ -966,7 +942,7 @@ function updatePlayHud(room, target, time) {
   const routing = room.signalRouting;
   const showObjective = !!room.tutorial || debugStages || !!feedback || time < objectiveUntil
     || room.doorState !== 'locked' || !!routing?.deadEnd;
-  const signal = routing ? `신호 ${routing.current}   목표 ${routing.target}` : '';
+  const signal = routing ? `신호 ${routing.current}   목표 ${routing.target}` : (room.mechanismStatus ?? '');
   if (liveSignal.textContent !== signal) liveSignal.textContent = signal;
   if (liveSignal.hidden !== !signal) liveSignal.hidden = !signal;
   const text = feedback ? puzzleFeedback : instruction;

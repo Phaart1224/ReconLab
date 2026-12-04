@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sectionPuzzle } from './section-puzzle.js?v=hud';
+import { sectionPuzzle } from './section-puzzle.js?v=interlock';
 import { createLabArt, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { VOXEL_SIZE } from './config.js';
 import { darkPuzzle } from './lab-puzzles.js?v=training-restored';
@@ -14,7 +14,7 @@ export const labs = [
   { id: 'dark', title: 'Dark Chamber', width: 14, depth: 14, startZ: 4, accent: 0xbc8740 },
   { id: 'occlusion', title: 'Collapse Passage', width: 22, depth: 20, startZ: 8.25, floorY: -3.2, accent: 0xad684e },
   { id: 'perspective', title: 'Perspective Lab', width: 18, depth: 18, startZ: 3, accent: 0x527ea9 },
-  { id: 'section', title: 'Section Lab', width: 16, depth: 14, startZ: 3, accent: 0x88739d },
+  { id: 'section', title: 'Section Lab', width: 16, depth: 14, startZ: 4.6, accent: 0x88739d },
 ];
 
 export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 }, pickup) {
@@ -115,9 +115,9 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
     : id === 'dark' ? darkPuzzle(box, relief, label)
     : id === 'perspective' ? perspectivePuzzle({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER })
     : id === 'occlusion' ? occlusionPuzzle({ box, label, walkable, sensorOnlyLayer: SENSOR_ONLY_LAYER })
-    : id === 'section' ? sectionPuzzle(box, label, front) : null;
+    : id === 'section' ? sectionPuzzle({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER }) : null;
   for (const object of scene.children.slice(puzzleStart)) {
-    if (object.isMesh && !object.material.isMeshBasicMaterial && !object.userData.puzzleMoving) object.castShadow = true;
+    if (object.isMesh && object.layers.isEnabled(0) && !object.material.isMeshBasicMaterial && !object.userData.puzzleMoving) object.castShadow = true;
   }
   const answer = puzzle?.code;
   const keypad = answer ? box(1.48, 1.48, front + 0.21, 0.58, 0.70, 0.21, 0x31474d, true) : null;
@@ -127,7 +127,7 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
   if (id === 'occlusion') scene.fog = new THREE.Fog(0x202c34, 3.35, 12);
   scene.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
-  if (puzzle.carryRig) ray.layers.enable(DISPLAY_ONLY_LAYER);
+  if (puzzle.carryRig || puzzle.interaction) ray.layers.enable(DISPLAY_ONLY_LAYER);
   ray.far = 2.2;
   const targets = scene.children.filter(object => object === keypad || object === screen
     || object.userData.keypad || object.userData.puzzleAction || object.userData.switchId !== undefined);
@@ -159,13 +159,11 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
     allowJump: puzzle.allowJump,
     hasFallen: puzzle.hasFallen,
     carryRig: puzzle.carryRig,
+    interaction: puzzle.interaction,
+    get mechanismStatus() { return puzzle.mechanismStatus; },
+    get activeGuide() { return puzzle.activeGuide; },
+    records: puzzle.records,
     get scannedRecords() { return puzzle.records?.filter(record => observed.has(record.id)); },
-    sectionLayers: puzzle.sectionLayers,
-    traceSection(id, x, z) {
-      if (!this.observed) return { message: '세 층을 충분히 스캔해야 관로를 등록할 수 있습니다.' };
-      return puzzle.follow(id, x, z);
-    },
-    resetSectionTrace() { puzzle.resetTrace?.(); },
     terminalPrompt: puzzle?.terminalPrompt,
     get observed() { return observed.size === clues.length; },
     get clueCount() { return observed.size; },
@@ -259,7 +257,7 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
     },
     advance(dt,player) {
       if (this.doorState === 'locked' && puzzle.advance) {
-        puzzle.advance(dt, player);
+        puzzle.advance(dt, player, observed);
         if (puzzle.isSolved(this.observed)) this.doorState = 'unlocked';
       }
       if (this.doorState === 'unlocked') {

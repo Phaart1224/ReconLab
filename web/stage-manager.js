@@ -1,4 +1,4 @@
-import { MapView } from './map-view.js?v=forced-perspective';
+import { MapView } from './map-view.js?v=interlock';
 import { VoxelMap } from './mapper.js?v=wide';
 
 const PROGRESS_KEY = 'reconlab.completed.v2';
@@ -58,7 +58,7 @@ export class StageManager {
 
   initializeStage(id, room) {
     const map = new VoxelMap(undefined, room.voxelSize);
-    const showCameraPath = id !== 'calibration' && id !== 'occlusion' && id !== 'perspective';
+    const showCameraPath = id !== 'calibration' && id !== 'occlusion' && id !== 'perspective' && id !== 'section';
     const mapView = new MapView(this.canvas, map, room.orthographicViewer, room.topViewWidth, showCameraPath);
     if (room.tutorial) {
       mapView.camera.position.set(2.65, 2.2, 3.7);

@@ -631,7 +631,6 @@ button:focus-visible,
 
 #viewport.is-playing:has(#reticle.scanning) #scan-window { opacity: 1; }
 
-#map-section-controls select,
 #map-record-controls select {
   margin-left: 4px;
   padding: 6px 8px;

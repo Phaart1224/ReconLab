@@ -66,28 +66,16 @@ export class MapView {
     });
     this.pointTime = { value: 0 };
     this.highlightStrength = { value: 1 };
-    this.section = null;
-    this.sectionBounds = { value: new THREE.Vector2(-1e6, 1e6) };
     this.recordBounds = { value: new THREE.Vector4() };
     this.recordNormal = { value: new THREE.Vector2() };
-    this.sectionCursor = new THREE.Vector3();
-    const traceGeometry = new THREE.BufferGeometry();
-    traceGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24), 3));
-    this.sectionTrace = new THREE.Line(traceGeometry, new THREE.LineBasicMaterial({ color: 0xffdf83, depthTest: false }));
-    this.sectionTrace.frustumCulled = false;
-    this.sectionTrace.visible = false;
-    this.sectionTrace.renderOrder = 5;
-    this.scene.add(this.sectionTrace);
     pointMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.pointTime = this.pointTime;
       shader.uniforms.highlightStrength = this.highlightStrength;
-      shader.uniforms.sectionBounds = this.sectionBounds;
       shader.uniforms.recordBounds = this.recordBounds;
       shader.uniforms.recordNormal = this.recordNormal;
       shader.vertexShader = `
         uniform float pointTime;
         uniform float highlightStrength;
-        uniform vec2 sectionBounds;
         uniform vec4 recordBounds;
         uniform vec2 recordNormal;
         attribute float createdAt;
@@ -98,7 +86,6 @@ export class MapView {
           vColor.rgb = mix(vColor.rgb, vec3(0.025, 0.72, 0.88), flash);
         `).replace('#include <project_vertex>', `
           #include <project_vertex>
-          if (position.y < sectionBounds.x || position.y > sectionBounds.y) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           if (recordBounds.w > 0.0) {
             vec3 delta = position - recordBounds.xyz;
             float depth = dot(delta.xz, recordNormal);
@@ -200,24 +187,6 @@ export class MapView {
 
   get recordFocus() { return this.focusedRecord?.id; }
 
-  setSection(section) {
-    this.section = section;
-    this.setSectionTrace([]);
-  }
-
-  setSectionTrace(marks) {
-    const positions = this.sectionTrace.geometry.attributes.position;
-    marks.forEach(([x, y, z], i) => positions.setXYZ(i, x, y, z));
-    positions.needsUpdate = true;
-    this.sectionTrace.geometry.setDrawRange(0, marks.length);
-    this.viewerDirty = true;
-  }
-
-  sectionPoint(x, y) {
-    this.topCamera.updateMatrixWorld(true);
-    return this.sectionCursor.set(x, y, 0).unproject(this.topCamera);
-  }
-
   setTop(enabled) {
     if (!this.topCamera) return;
     this.topActive = enabled;
@@ -276,6 +245,17 @@ export class MapView {
     this.pointGeometry.setDrawRange(0, this.map.size);
     this.pathGeometry.setDrawRange(0, this.pathCount);
     const record = viewing ? this.focusedRecord : null;
+    const cursor = record?.cursor?.();
+    if (cursor && !this.recordCursor) {
+      this.recordCursor = new THREE.Mesh(new THREE.RingGeometry(0.061, 0.078, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+      this.recordCursor.renderOrder = 2;
+      this.scene.add(this.recordCursor);
+    }
+    if (this.recordCursor) {
+      this.recordCursor.visible = !!cursor;
+      if (cursor) this.recordCursor.position.fromArray(cursor);
+    }
     this.viewerHelpers.visible = viewing && !record && !this.orthographicViewer && !this.topViewer;
     this.recordBounds.value.w = Number(!!record);
     if (record) {
@@ -285,9 +265,6 @@ export class MapView {
     this.pointMaterial.size = camera.isOrthographicCamera
       ? this.map.voxelSize * DISPLAY_HEIGHT * camera.zoom / (camera.top - camera.bottom)
       : this.map.voxelSize * (record ? 1.9 : 1);
-    const section = viewing ? this.section : null;
-    this.sectionTrace.visible = !!section && this.topActive;
-    this.sectionBounds.value.set(section ? section.y - 0.105 : -1e6, section ? section.y + 0.105 : 1e6);
     renderer.render(this.scene, camera);
   }
 }
