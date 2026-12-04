@@ -365,7 +365,7 @@ function updateInterface() {
   mapMenu.hidden = !viewing;
   const stage = stages.current;
   const room = stage?.room;
-  sound?.setAmbient(playing ? room?.art?.hum ?? 0 : 0);
+  sound?.setAmbient(playing ? (room?.art?.hum ?? 0) * 1.6 : 0);
   const mapView = stage?.mapView;
   const records = viewing ? room?.scannedRecords : undefined;
   recordControls.hidden = !records;
