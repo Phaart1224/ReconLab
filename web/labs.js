@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { sectionPuzzle } from './section-puzzle.js?v=interlock';
+import { sectionPuzzle } from './section-puzzle.js?v=staged-hints';
 import { createLabArt, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { VOXEL_SIZE } from './config.js';
-import { darkPuzzle } from './lab-puzzles.js?v=training-restored';
-import { occlusionPuzzle } from './occlusion-puzzle.js?v=hidden-decks';
-import { perspectivePuzzle } from './perspective-puzzle.js?v=optical-freight';
+import { darkPuzzle } from './lab-puzzles.js?v=staged-hints';
+import { occlusionPuzzle } from './occlusion-puzzle.js?v=staged-hints';
+import { perspectivePuzzle } from './perspective-puzzle.js?v=staged-hints';
 import { voxelKey } from './mapper.js?v=wide';
-import { orientationPuzzle } from './orientation.js?v=training-restored';
-import { signalCalibration } from './signal-calibration.js?v=point-cloud';
+import { orientationPuzzle } from './orientation.js?v=staged-hints';
+import { signalCalibration } from './signal-calibration.js?v=staged-hints';
 
 export const labs = [
   { id: 'calibration', title: 'Signal Calibration', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },

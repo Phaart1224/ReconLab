@@ -6,6 +6,20 @@ const plates = [
   { id: 'II', rows: ['.#..', 'T..#', '##.S', '#..#'] },
   { id: 'III', rows: ['..#T', 'S#..', '.##.', '....'] },
 ];
+const surveyHints = [
+  '닫힌 덮개 안쪽에 코어가 지나갈 길이 있습니다.',
+  '현재 플레이트를 정면으로 비춰 스캔하면 Tab에서 확대할 수 있습니다.',
+  '현재 플레이트 전체를 향해 R을 누르세요. 표시등이 청록색으로 바뀌면 Tab에서 그 플레이트를 확인하세요.',
+];
+const routeHints = [
+  '흰 원이 있는 칸에서 이어지는 빈 칸을 따라가 보세요.',
+  '방향 버튼으로 X자 칸을 피해 이동하세요. 금색 소켓에 도달하면 TRANSFER를 누르세요.',
+];
+const transferRoutes = [
+  'A1에서 오른쪽 두 번, 아래 두 번, 오른쪽 한 번을 눌러 C4에 놓고 TRANSFER를 누르세요.',
+  'C4에서 왼쪽, 위, 왼쪽 두 번을 눌러 B1에 놓고 TRANSFER를 누르세요.',
+  'B1에서 아래 두 번, 오른쪽 세 번, 위 세 번을 눌러 A4에 놓고 TRANSFER를 누르세요.',
+];
 const controls = [
   { id: 'left', sign: '←', x: -1.52, column: -1, row: 0, label: '코어를 왼쪽으로 이동' },
   { id: 'right', sign: '→', x: -0.84, column: 1, row: 0, label: '코어를 오른쪽으로 이동' },
@@ -246,9 +260,11 @@ export function sectionPuzzle({ box, label, scene, displayOnlyLayer, sensorOnlyL
       pin.position.y = THREE.MathUtils.damp(pin.position.y, targetY, 15, dt);
     },
     instruction(ids, hint) {
-      if (hint) return ids.includes(plates[active]?.id)
-        ? 'Tab에서 플레이트를 골라 코어 좌표를 대조하세요. X자 칸은 막혀 있고 금색 소켓에서 잠금봉이 움직입니다.'
-        : '장치 위쪽 플레이트를 정면에서 R로 스캔하세요. 기록 표시등이 청록색이면 Tab에서 볼 수 있습니다.';
+      if (active >= plates.length) return '잠금 장치가 열리는 중입니다.';
+      if (hint) {
+        if (!ids.includes(plates[active].id)) return surveyHints[hint - 1];
+        return hint === 3 ? transferRoutes[active] : routeHints[hint - 1];
+      }
       return '가이드 플레이트를 복원하고 격리 장치의 잠금봉을 해제하세요.';
     },
   };

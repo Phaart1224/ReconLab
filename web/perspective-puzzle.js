@@ -12,6 +12,12 @@ const steel = 0x34464e;
 const trim = 0x7a9399;
 const amber = 0xf3be72;
 const axes = ['x', 'y', 'z'];
+const freightHints = {
+  shutter: ['바닥 배선이 앞쪽 발판과 셔터를 연결합니다.', '화물 하나를 SHUTTER 압력판에 올려 시야를 확보하세요.', '작은 화물을 압력판 위에 내려놓고, 남은 화물로 왼쪽 하역 장치를 가동하세요.'],
+  span: ['앞뒤 조리개의 열린 틈을 함께 보세요.', '셔터를 열고 APERTURE를 전환한 뒤, 정면에서 벗어나 두 틈이 겹쳐 보이는 지점을 찾으세요.', '조리개를 B로 바꾸세요. 접점 두 곳을 스캔하고, 셔터 왼쪽 뒤편에서 틈 사이로 조준해 큰 화물을 내려놓으세요.'],
+  lift: ['압력판에 둔 화물은 이제 다른 곳에 쓸 수 있습니다.', '앞쪽 화물을 회수하고 SERVICE ACCESS를 지나 작은 승강대에 올리세요.', '오른쪽 통로로 돌아가 승강대 안쪽 접점을 스캔하세요. 작은 화물을 받침에 놓고 LIFT ↕ 패널에서 E를 누르세요.'],
+  exit: ['광선과 검사 패널의 표시등을 함께 보세요.', '승강대에서 화물을 회수하세요. 크기와 위치를 바꿔 놓을 때마다 어떤 채널이 바뀌는지 비교하세요.', '작은 화물을 두 사선 광선이 교차하는 바닥에 놓아보세요. 표시등이 모두 초록이면 EXIT INSPECTION에서 E를 누르세요.'],
+};
 
 function opticalContact(origin, direction, growth, limit, bounds) {
   let enter = 0;
@@ -232,6 +238,7 @@ export function perspectivePuzzle({ box, label, scene, colliders, width, depth, 
   let ratio = 0;
   let ready = false;
   let powered = false;
+  let spanPowered = false;
   let verified = false;
   let player;
   const direction = new THREE.Vector3();
@@ -490,7 +497,8 @@ export function perspectivePuzzle({ box, label, scene, colliders, width, depth, 
         }
       }
       advanceMachinery(dt, feet);
-      powered ||= lanes.every(lane => lanePowered(lane, observed));
+      spanPowered = lanePowered(span, observed);
+      powered ||= spanPowered && lanePowered(slot, observed);
       for (const lane of lanes) {
         for (const [index, lamp] of lane.lamps.entries()) {
           lamp.material.color.setHex(!observed.has(lane.id) ? 0x4d5049
@@ -516,13 +524,15 @@ export function perspectivePuzzle({ box, label, scene, colliders, width, depth, 
       lift.target = floor;
       aperture.setting = 0;
       powered = false;
+      spanPowered = false;
       verified = false;
     },
     instruction(_ids, hint) {
-      if (powered) return hint ? '화물을 옮기면서 검사 패널의 채널별 표시등을 비교하세요.'
-        : '출구 앞 광학 검사 장치를 가동하세요.';
-      return hint ? '열린 셔터 안에서 앞뒤 조리개의 틈이 겹쳐 보이는 위치를 찾아보세요.'
-        : '뒤쪽 화물실의 두 장치를 가동하세요.';
+      if (hint) {
+        const phase = powered ? 'exit' : spanPowered ? 'lift' : gate.level > 0.90 ? 'span' : 'shutter';
+        return freightHints[phase][hint - 1];
+      }
+      return powered ? '출구 앞 광학 검사 장치를 가동하세요.' : '뒤쪽 화물실의 두 장치를 가동하세요.';
     },
   };
 }

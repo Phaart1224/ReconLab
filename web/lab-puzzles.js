@@ -48,6 +48,16 @@ export function calibrationPuzzle(box, relief, label, wallZ, { panelStart = 1.45
 }
 
 export function darkPuzzle(box, relief, label) {
+  const routeHints = [
+    '스캐너 화면의 현재 기호와 릴레이 표지의 입력 기호를 비교하세요.',
+    '출력 기호가 다음 릴레이의 입력이 됩니다. ＋로 가는 분기는 막히므로 피하세요.',
+    'R로 릴레이를 비춘 상태에서 R1(○ → □), R3(□ → △), R4(△ → ◇) 순서로 E를 누르세요.',
+  ];
+  const resetHints = [
+    '막힌 신호는 스캐너에서 초기화할 수 있습니다.',
+    'F로 스캐너를 들어 올리면 신호 초기화 조작이 표시됩니다.',
+    'F, E, F 순서로 눌러 ○로 돌린 뒤 R1 → R3 → R4를 사용하세요.',
+  ];
   const start = '○';
   const target = '◇';
   let current = start;
@@ -130,8 +140,9 @@ export function darkPuzzle(box, relief, label) {
       return position;
     },
     instruction(_ids, hint) {
+      if (hint) return (signalRouting.deadEnd ? resetHints : routeHints)[hint - 1];
       if (signalRouting.deadEnd) return '신호가 막혔습니다. F로 스캐너를 조사한 뒤 E로 신호를 재설정하세요.';
-      return hint ? '스캐너 화면에서 현재 신호를 확인할 수 있습니다.' : '스캐너를 켜면 주변을 관측할 수 있습니다.';
+      return '스캐너를 켜면 주변을 관측할 수 있습니다.';
     },
   };
 }

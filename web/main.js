@@ -15,8 +15,8 @@ import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
 import { LiveScan, SCAN_WINDOW } from './live-scan.js';
-import { createLab, labs } from './labs.js?v=optical-freight';
-import { ORIENTATION } from './orientation.js?v=training-restored';
+import { createLab, labs } from './labs.js?v=staged-hints';
+import { ORIENTATION } from './orientation.js?v=staged-hints';
 import { StageManager } from './stage-manager.js?v=interlock';
 
 const viewport = document.getElementById('viewport');
@@ -118,6 +118,7 @@ const terminalPrompt = document.querySelector('#terminal-prompt');
 const objective = document.querySelector('#objective');
 const fade = document.querySelector('#fade');
 let hint = 0;
+const hintCount = 3;
 let feedbackUntil = 0;
 let puzzleFeedback = '';
 let nextBumpSoundAt = 0;
@@ -302,6 +303,10 @@ const isViewing = () => session.mode === SessionMode.VIEWER;
 const hasEquipment = (room = stages.current?.room) => !!room && room.tutorial?.equipped !== false;
 const canViewRoom = room => !!room && !room.liveScan && (!room.tutorial || (room.observed && room.tutorial.sawDigital));
 
+function hintText(text, level) {
+  return level ? `힌트 ${level}/${hintCount} · ${text}` : text;
+}
+
 function updateScanHud() {
   const stage = stages.current;
   const map = stage?.map;
@@ -347,7 +352,6 @@ function updateInterface() {
   hud.hidden = !playing;
   missionNote.hidden = !(viewing || playing);
   missionNote.classList.toggle('in-viewer', viewing);
-  if (viewing) objective.hidden = false;
   reticle.hidden = !playing;
   scanHud.hidden = !debugStages || !(viewing || playing);
   mapMenu.hidden = !viewing;
@@ -392,12 +396,15 @@ function updateInterface() {
   document.getElementById('return-title').hidden = !!fixture;
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
   if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
-  if (viewing && room?.tutorial) objective.textContent = room.tutorial.viewerInstruction();
-  if (viewing && stage?.id === 'calibration') {
-    objective.textContent = records?.length && !hint ? '복원 기록을 확인할 수 있습니다.' : room.instruction(hint);
+  if (viewing) {
+    const level = room?.doorState === 'locked' ? hint : 0;
+    const text = room?.tutorial ? room.tutorial.viewerInstruction(level)
+      : !level && stage?.id === 'calibration' && records?.length ? '복원 기록을 확인할 수 있습니다.'
+        : room?.instruction?.(level) ?? '';
+    objective.textContent = hintText(text, level);
+    objective.hidden = !text;
+    missionNote.hidden = !text;
   }
-  if (viewing && room?.topViewer) objective.textContent = room.instruction(hint);
-  if (viewing && (room?.carryRig || room?.mechanismStatus)) objective.textContent = room.instruction(hint);
   updateScanHud();
 }
 
@@ -719,9 +726,9 @@ window.addEventListener('keydown', (event) => {
   }
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();
   const lab = stages.current?.room;
-  if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing()
-    && (lab?.tutorial || stages.current?.id === 'calibration' || lab?.orthographicViewer || lab?.topViewer)))) {
-    hint = hint ? 0 : 1;
+  if (event.code === 'KeyH' && !event.repeat && lab?.doorState === 'locked' && (isPlaying() || isViewing())) {
+    hint = hint % hintCount + 1;
+    puzzleFeedback = '';
     objectiveUntil = performance.now() + 10000;
     updateInterface();
     return;
@@ -942,7 +949,8 @@ function updatePlayHud(room, target, time) {
   if (interactionLabel.textContent !== action) interactionLabel.textContent = action;
   if (interactionKey.textContent !== key) interactionKey.textContent = key;
   if (interaction.hidden !== !action) interaction.hidden = !action;
-  const instruction = room.instruction(hint);
+  const level = time < objectiveUntil && room.doorState === 'locked' ? hint : 0;
+  const instruction = hintText(room.instruction(level), level);
   const feedback = puzzleFeedback && time < feedbackUntil;
   const routing = room.signalRouting;
   const showObjective = !!room.tutorial || debugStages || !!feedback || time < objectiveUntil

@@ -16,6 +16,17 @@ const LABEL_Y = 0.352;
 const LABEL_HEIGHT = 0.32;
 const LABEL_DEPTH = 0.046;
 
+const scanHints = [
+  '다이얼이 달린 면의 반대쪽에 관측 기록이 숨겨져 있습니다.',
+  'A·B·C 모듈의 뒤로 돌아가 검은 판을 R로 스캔하세요. Tab에서 스캔한 모듈을 골라 볼 수 있습니다.',
+  'A는 왼쪽 벽 쪽, B는 오른쪽 벽 쪽, C는 출구 쪽에서 검은 판의 문자와 화살표를 모두 비추세요.',
+];
+const dialHints = [
+  '세 모듈은 서로 이어집니다. 기준 모듈부터 읽어보세요.',
+  'A는 보이는 방향 그대로입니다. B는 A에서 한 칸, C는 B에서 두 칸 더 시계 방향으로 돕니다.',
+  '각 다이얼을 정면에서 봤을 때 A는 오른쪽, B는 아래, C는 위를 가리켜야 합니다. 중앙에서 보정을 검증하세요.',
+];
+
 function makeGlyph(module) {
   const shape = new THREE.Shape();
   const regions = [];
@@ -167,8 +178,9 @@ export function signalCalibration({ box, label, scene, displayOnlyLayer, sensorO
       showVerified(true);
       return '';
     },
-    instruction(_ids, hint) {
-      return hint ? '관측한 기록은 Tab에서 다시 볼 수 있습니다.' : '실험실의 장비를 살펴보세요.';
+    instruction(ids, hint) {
+      if (hint) return (ids.length === clues.length ? dialHints : scanHints)[hint - 1];
+      return '실험실의 장비를 살펴보세요.';
     },
   };
 }

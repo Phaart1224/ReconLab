@@ -34,6 +34,16 @@ const inspectionPoints = [
   { id: 'outer-joint', x: -7.24, z: -2.84 },
   { id: 'west-landing', x: -5.19, z: -4.21 },
 ];
+const crossingHints = [
+  '발판의 표면과 높이를 모두 관측하세요. 위에서 이어져 보여도 높이가 다를 수 있습니다.',
+  '출발 쪽 오른쪽 발판에서 시작하세요. Tab의 상단 보기로 굽은 길을 확인하고 금색 접점 세 곳을 스캔하세요.',
+  '오른쪽 발판으로 전진하고 중앙까지 왼쪽으로 이동하세요. 전진한 뒤 왼쪽 끝까지 가고, 한 번 더 왼쪽 바깥 길로 돌아 마지막 발판에서 오른쪽으로 꺾으세요.',
+];
+const missingHints = [
+  '건너온 발판에 기록해야 할 표식이 남았습니다.',
+  '오른쪽 첫 굽이와 왼쪽 바깥 길, 반대편 착륙장 직전의 금색 접점을 확인하세요.',
+  '금색 접점 세 곳을 가까이에서 R로 비춘 뒤 반대편 착륙장으로 다시 이동하세요.',
+];
 
 export function occlusionPuzzle({ box, label, walkable, sensorOnlyLayer }) {
   function addDeck([left, right, far, near], height, visible) {
@@ -85,8 +95,9 @@ export function occlusionPuzzle({ box, label, walkable, sensorOnlyLayer }) {
     },
     isSolved: observed => reachedExit && observed,
     instruction(ids, hint) {
+      if (hint) return (reachedExit && ids.length < clues.length ? missingHints : crossingHints)[hint - 1];
       if (reachedExit && ids.length < clues.length) return '구조 관측 기록이 부족합니다.';
-      return hint ? '복원된 발판은 여러 각도에서 확인할 수 있습니다.' : '붕괴 구역을 관측하세요.';
+      return '붕괴 구역을 관측하세요.';
     },
   };
 }

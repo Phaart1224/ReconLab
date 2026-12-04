@@ -119,7 +119,7 @@
         <dt>장비 확인 · 상호작용</dt><dd>F · E</dd>
         <dt id="switch-view-hint">시야 전환</dt><dd id="switch-view-key">Q</dd>
         <dt id="viewer-key-hint">복원 보기</dt><dd id="viewer-key">Tab</dd>
-        <dt>힌트 · 음소거 · 일시정지</dt><dd>H · M · Esc</dd>
+        <dt>단계별 힌트 · 음소거 · 일시정지</dt><dd>H (3단계) · M · Esc</dd>
       </dl>
       <form method="dialog"><button class="action-button" type="submit">닫기</button></form>
     </dialog>
@@ -167,7 +167,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=optical-freight').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=staged-hints').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>
