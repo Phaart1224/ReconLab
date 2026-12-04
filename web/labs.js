@@ -4,7 +4,7 @@ import { createLabArt, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.j
 import { VOXEL_SIZE } from './config.js';
 import { darkPuzzle } from './lab-puzzles.js?v=training-restored';
 import { occlusionPuzzle } from './occlusion-puzzle.js?v=hidden-decks';
-import { perspectivePuzzle } from './perspective-puzzle.js?v=perspective-controls';
+import { perspectivePuzzle } from './perspective-puzzle.js?v=optical-freight';
 import { voxelKey } from './mapper.js?v=wide';
 import { orientationPuzzle } from './orientation.js?v=training-restored';
 import { signalCalibration } from './signal-calibration.js?v=point-cloud';
@@ -13,7 +13,7 @@ export const labs = [
   { id: 'calibration', title: 'Signal Calibration', width: 18, depth: 18, startZ: 2.5, accent: 0x438e85 },
   { id: 'dark', title: 'Dark Chamber', width: 14, depth: 14, startZ: 4, accent: 0xbc8740 },
   { id: 'occlusion', title: 'Collapse Passage', width: 22, depth: 20, startZ: 8.25, floorY: -3.2, accent: 0xad684e },
-  { id: 'perspective', title: 'Perspective Lab', width: 18, depth: 18, startZ: 3, accent: 0x527ea9 },
+  { id: 'perspective', title: 'Perspective Lab', width: 20, depth: 22, startZ: 7.0, accent: 0x527ea9 },
   { id: 'section', title: 'Section Lab', width: 16, depth: 14, startZ: 4.6, accent: 0x88739d },
 ];
 
@@ -113,7 +113,7 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
       box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER,
     })
     : id === 'dark' ? darkPuzzle(box, relief, label)
-    : id === 'perspective' ? perspectivePuzzle({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER })
+    : id === 'perspective' ? perspectivePuzzle({ box, label, scene, colliders, width, depth, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER })
     : id === 'occlusion' ? occlusionPuzzle({ box, label, walkable, sensorOnlyLayer: SENSOR_ONLY_LAYER })
     : id === 'section' ? sectionPuzzle({ box, label, scene, displayOnlyLayer: DISPLAY_ONLY_LAYER, sensorOnlyLayer: SENSOR_ONLY_LAYER }) : null;
   for (const object of scene.children.slice(puzzleStart)) {
@@ -138,9 +138,7 @@ export function createLab({ id, title, width, depth, startZ, accent, floorY = 0 
   const { evidenceHeight, isMovingPoint, tutorial } = puzzle;
   const observed = new Set();
   const isClue = (x, y, z) => (!evidenceHeight || evidenceHeight(y)) && clues.some(clue => clue.contains(x, y, z));
-  const spawn = id === 'perspective'
-    ? { x: -1.2, z: startZ, yaw: -0.32 }
-    : { x: 0, z: startZ, yaw: 0 };
+  const spawn = { x: 0, z: startZ, yaw: 0 };
   return {
     scene, colliders, title, warnings: [], spawn, floorY,
     bounds:new THREE.Box3(new THREE.Vector3(-width/2,floorY,front),new THREE.Vector3(width/2,3.2,depth/2)),
