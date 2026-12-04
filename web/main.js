@@ -70,8 +70,6 @@ const recordControls = document.querySelector('#map-record-controls');
 const recordSelect = document.querySelector('#map-record-target');
 const sectionControls = document.querySelector('#map-section-controls');
 const sectionSelect = document.querySelector('#map-section');
-const mapReplay = document.querySelector('#map-replay');
-const endingTitle = document.querySelector('#ending-title');
 const mapBack = document.getElementById('map-back');
 const mapReset = document.getElementById('map-reset');
 const previews = document.getElementById('sensor-preview');
@@ -124,7 +122,6 @@ let hint = 0;
 let feedbackUntil = 0;
 let puzzleFeedback = '';
 let nextBumpSoundAt = 0;
-let finished = false;
 let directoryOpen = false;
 let selectedStage;
 let objectiveUntil = 0;
@@ -302,7 +299,7 @@ terminal.addEventListener('close', () => {
 
 const isLocked = () => document.pointerLockElement === canvas;
 const isPlaying = () => session.mode === SessionMode.PLAY && isLocked() && !document.hidden;
-const isViewing = () => finished || session.mode === SessionMode.VIEWER;
+const isViewing = () => session.mode === SessionMode.VIEWER;
 const hasEquipment = (room = stages.current?.room) => !!room && room.tutorial?.equipped !== false;
 const canViewRoom = room => !!room && !room.liveScan && (!room.tutorial || (room.observed && room.tutorial.sawDigital));
 
@@ -318,7 +315,7 @@ function updateScanHud() {
   scanCount.textContent = stage?.room.liveScan ? '실시간 · ' + SENSOR_CAMERA_FAR + 'm'
     : `프레임 ${formatCount.format(scan.frames)} · 점 ${formatCount.format(points)}`;
   scanLimit.hidden = !map?.everFull;
-  previews.hidden = finished || !latestPreviewFrame || !isViewing();
+  previews.hidden = !latestPreviewFrame || !isViewing();
   mapEmpty.hidden = points > 0;
   mapReset.disabled = scan.frames === 0 && points === 0;
 }
@@ -346,24 +343,20 @@ function updateInterface() {
   titleSettings.disabled = loading;
   document.getElementById('menu-load-retry').hidden = !error;
   campaignStatus.hidden = !stages.campaignComplete;
-  campaignStatus.textContent = '캠페인 완료 · 실험실 선택에서 다시 입장할 수 있습니다.';
+  campaignStatus.textContent = '시설 탈출 완료 · 실험실 선택에서 다시 입장할 수 있습니다.';
   if (choosing) updateStageDirectory();
   hud.hidden = !playing;
-  missionNote.hidden = finished || !(viewing || playing);
+  missionNote.hidden = !(viewing || playing);
   missionNote.classList.toggle('in-viewer', viewing);
   if (viewing) objective.hidden = false;
   reticle.hidden = !playing;
-  scanHud.hidden = !debugStages || finished || !(viewing || playing);
+  scanHud.hidden = !debugStages || !(viewing || playing);
   mapMenu.hidden = !viewing;
-  endingTitle.hidden = !finished;
-  mapBack.hidden = finished;
-  mapReset.hidden = finished;
-  mapReplay.hidden = !finished;
   const stage = stages.current;
   const room = stage?.room;
   sound?.setAmbient(playing ? room?.art?.hum ?? 0 : 0);
   const mapView = stage?.mapView;
-  const records = viewing && !finished ? room?.scannedRecords : undefined;
+  const records = viewing ? room?.scannedRecords : undefined;
   recordControls.hidden = !records;
   if (records) {
     for (const option of recordSelect.options) {
@@ -381,10 +374,10 @@ function updateInterface() {
     sectionSelect.value = selected;
   }
   const orthographic = !!mapView?.viewerCamera.isOrthographicCamera;
-  mapProjection.hidden = !mapView?.orthographicViewer || finished;
+  mapProjection.hidden = !mapView?.orthographicViewer;
   mapProjection.textContent = orthographic ? '원근 보기' : '직교 보기';
   mapProjection.setAttribute('aria-pressed', String(orthographic));
-  mapTop.hidden = !mapView?.topViewer || finished;
+  mapTop.hidden = !mapView?.topViewer;
   mapTop.textContent = mapView?.topActive ? '자유 보기' : '상단 보기';
   mapTop.setAttribute('aria-pressed', String(!!mapView?.topActive));
   mapControlsHelp.textContent = mapView?.topActive
@@ -395,13 +388,12 @@ function updateInterface() {
   viewerKeyHint.hidden = !!room?.liveScan;
   document.querySelector('#viewer-key').hidden = viewerKeyHint.hidden;
   restartButton.hidden = !paused;
-  const name = stage?.room.title ?? (fixture ? '거실 복원 실험' : '');
-  const stageTitle = stage?.room.title ? `${stageNumber(stage.id)} ${name}` : name;
+  const stageTitle = stage?.room.title ?? (fixture ? '거실 복원 실험' : '');
   document.getElementById('pause-title').textContent = paused ? '일시정지' : stageTitle;
   description.textContent = paused ? stageTitle : '';
   description.hidden = !paused;
   missionTitle.textContent = stageTitle;
-  missionTitle.hidden = viewing || !name;
+  missionTitle.hidden = viewing || !stageTitle;
   startButton.textContent = error ? '다시 불러오기' : (paused ? '플레이 계속' : '플레이 시작');
   startButton.disabled = loading;
   mapOpen.hidden = !(paused || (ready && fixture)) || !canViewRoom(room);
@@ -409,12 +401,12 @@ function updateInterface() {
   document.getElementById('return-title').hidden = !!fixture;
   worldModeLabel.textContent = viewing ? 'Viewer' : (session.worldMode === WorldMode.DIGITAL ? 'Digital' : 'Reality');
   if (mapView) mapView.controls.enabled = viewing && !mapView.topActive;
-  if (viewing && room?.tutorial && !finished) objective.textContent = room.tutorial.viewerInstruction();
-  if (viewing && !finished && stage?.id === 'calibration') {
+  if (viewing && room?.tutorial) objective.textContent = room.tutorial.viewerInstruction();
+  if (viewing && stage?.id === 'calibration') {
     objective.textContent = records?.length && !hint ? '복원 기록을 확인할 수 있습니다.' : room.instruction(hint);
   }
-  if (viewing && room?.topViewer && !finished) objective.textContent = room.instruction(hint);
-  if (viewing && room?.carryRig && !finished) objective.textContent = room.instruction(hint);
+  if (viewing && room?.topViewer) objective.textContent = room.instruction(hint);
+  if (viewing && room?.carryRig) objective.textContent = room.instruction(hint);
   updateScanHud();
 }
 
@@ -445,7 +437,7 @@ function openViewer() {
 }
 
 function closeViewer() {
-  if (finished || !isViewing()) return;
+  if (!isViewing()) return;
   trainingDrag = null;
   const room = stages.current?.room;
   if (room?.tutorial && canViewRoom(room)) room.tutorial.returnFromViewer();
@@ -516,7 +508,7 @@ function lockFailed(error) {
 }
 
 function startWalking() {
-  if (finished || !session.canStart || document.querySelector('dialog[open]') || lockRequested || isLocked() || document.hidden) return;
+  if (!session.canStart || document.querySelector('dialog[open]') || lockRequested || isLocked() || document.hidden) return;
   startStatus.textContent = '';
   lockRequested = true;
   sound?.resume()?.catch(audioFailed);
@@ -689,7 +681,7 @@ canvas.addEventListener('click', event => {
   if (isViewing()) {
     const stage = stages.current;
     const view = stage.mapView;
-    if (finished || !stage.room.sectionLayers || !view.topActive || !view.section) return;
+    if (!stage.room.sectionLayers || !view.topActive || !view.section) return;
     if (!tracePointer || Math.hypot(event.clientX - tracePointer[0], event.clientY - tracePointer[1]) > 5) return;
     const bounds = canvas.getBoundingClientRect();
     const point = view.sectionPoint(2 * (event.clientX - bounds.left) / bounds.width - 1,
@@ -728,7 +720,6 @@ mapTop.addEventListener('click', () => {
   updateInterface();
   canvas.focus({ preventScroll: true });
 });
-mapReplay.addEventListener('click', () => loadRoom(false, campaign[0]));
 mapReset.addEventListener('click', () => {
   resetMap();
   updateInterface();
@@ -761,7 +752,7 @@ window.addEventListener('keydown', (event) => {
   if ((isPlaying() || isViewing()) && event.code === 'KeyM' && !event.repeat) toggleMute();
   const lab = stages.current?.room;
   if (event.code === 'KeyH' && !event.repeat && (isPlaying() || (isViewing()
-    && (lab?.tutorial || stages.current?.id === 'calibration' || lab?.orthographicViewer || lab?.topViewer) && !finished))) {
+    && (lab?.tutorial || stages.current?.id === 'calibration' || lab?.orthographicViewer || lab?.topViewer)))) {
     hint = hint ? 0 : 1;
     objectiveUntil = performance.now() + 10000;
     updateInterface();
@@ -860,7 +851,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function loadRoom(restart = false, id = fixture ?? stages.continueId, next = false, arrival = SessionMode.READY) {
-  finished = false;
   directoryOpen = false;
   trainingDrag = null;
   hint = 0;
@@ -948,14 +938,9 @@ async function exitLab(stage) {
     orientationFromCampaign = false;
     await loadRoom(false, campaign[0], false, continueCampaign ? SessionMode.READY : SessionMode.MENU);
     if (session.mode !== SessionMode.ERROR) startStatus.textContent = '훈련을 완료했습니다.';
-  } else if (stage.id === campaign.at(-1) || !campaign.includes(stage.id)) {
-    finished = true;
-    endingTitle.textContent = campaign.includes(stage.id) ? '시설 탈출 완료 · 마지막 복원 기록' : '실험실 완료 · 마지막 복원 기록';
-    objective.textContent = '';
-    session.restart();
-    stage.mapView.viewerDirty = true;
-    updateInterface();
-    mapReplay.focus();
+  } else if (stage.id === campaign.at(-1)) {
+    await loadRoom(false, campaign[0], false, SessionMode.MENU);
+    if (session.mode === SessionMode.MENU) newGameButton.focus({ preventScroll: true });
   } else await loadRoom(false, undefined, true);
   fade.classList.remove('active');
 }

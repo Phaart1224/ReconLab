@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReconLab: Beyond the Visible</title>
-  <link rel="stylesheet" href="./styles.css?v=forced-perspective">
+  <link rel="stylesheet" href="./styles.css?v=campaign-menu">
   <link rel="modulepreload" href="./vendor/three-r170/three.module.js">
   <script type="importmap">
     {
@@ -46,7 +46,6 @@
     </aside>
     <div id="map-menu" hidden>
       <p id="map-empty">실험실에서 R 키로 스캔을 시작하세요.</p>
-      <p id="ending-title" hidden>시설 탈출 완료 · 마지막 복원 기록</p>
       <button id="map-projection" type="button" hidden aria-pressed="false">직교 보기</button>
       <button id="map-top" type="button" hidden aria-pressed="false">상단 보기</button>
       <label id="map-record-controls" hidden>모듈
@@ -58,7 +57,6 @@
         </select>
       </label>
       <label id="map-section-controls" hidden>단면 <select id="map-section"></select></label>
-      <button id="map-replay" type="button" hidden>다시 플레이</button>
       <button id="map-back" type="button">실험실로 돌아가기</button>
       <button id="map-reset" type="button" disabled>복원 초기화</button>
       <span id="map-controls-help">드래그 회전 · 휠 확대/축소</span>
@@ -175,7 +173,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=p6-perspective-controls').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=campaign-menu').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>
