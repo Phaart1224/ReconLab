@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { CAMERA_VFOV, SENSOR_MAX_RANGE, SENSOR_VFOV } from './config.js?v=beam';
 
-export const SCAN_WINDOW = Math.tan(THREE.MathUtils.degToRad(SENSOR_VFOV / 2))
-  / Math.tan(THREE.MathUtils.degToRad(CAMERA_VFOV / 2));
+export function scanWindowScale(displayFov = CAMERA_VFOV) {
+  return Math.tan(THREE.MathUtils.degToRad(SENSOR_VFOV / 2))
+    / Math.tan(THREE.MathUtils.degToRad(displayFov / 2));
+}
 
 export class LiveScan {
   constructor() {
@@ -14,6 +16,7 @@ export class LiveScan {
       depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType),
     });
     this.inverseProjection = { value: new THREE.Matrix4() };
+    this.windowScale = { value: scanWindowScale() };
     this.camera = new THREE.Camera();
     this.scene = new THREE.Scene();
     const geometry = new THREE.BufferGeometry();
@@ -25,7 +28,7 @@ export class LiveScan {
         tColor: { value: this.target.texture },
         resolution: { value: new THREE.Vector2(width, height) },
         inverseProjection: this.inverseProjection,
-        windowScale: { value: SCAN_WINDOW },
+        windowScale: this.windowScale,
         maxRange: { value: SENSOR_MAX_RANGE },
       },
       vertexShader: `
@@ -77,8 +80,9 @@ export class LiveScan {
     this.scene.add(points);
   }
 
-  render(renderer, world, sensorCamera) {
+  render(renderer, world, sensorCamera, windowScale) {
     this.inverseProjection.value.copy(sensorCamera.projectionMatrixInverse);
+    this.windowScale.value = windowScale;
     const target = renderer.getRenderTarget();
     try {
       renderer.setRenderTarget(this.target);

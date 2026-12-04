@@ -3,6 +3,7 @@ export const DISPLAY_HEIGHT = 720;
 export const DEVICE_PIXEL_RATIO = 1;
 
 export const CAMERA_VFOV = 60;
+export const SPRINT_CAMERA_VFOV = 70;
 export const CAMERA_NEAR = 0.08;
 export const DISPLAY_CAMERA_FAR = 60;
 export const SENSOR_CAMERA_FAR = 3.2;
@@ -13,7 +14,7 @@ export const PLAYER_RADIUS = 0.26;
 
 export const MAX_DT = 0.05;
 export const WALK_SPEED = 2.625;
-// export const FAST_SPEED = 2.5; // Previous Shift sprint speed, kept for tuning when sprint returns.
+export const SPRINT_SPEED = WALK_SPEED * 1.35;
 export const ACCEL = 12;
 export const DECEL = 16;
 export const GRAVITY = 9.81;

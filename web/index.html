@@ -107,13 +107,14 @@
         <input id="master-volume" type="range" min="0" max="100" step="5" value="100">
       </label>
       <label class="check-setting"><input id="mute" type="checkbox"> 음소거</label>
-      <label class="check-setting"><input id="head-bob" type="checkbox" checked> 이동 및 장비 흔들림 효과</label>
+      <label class="check-setting"><input id="head-bob" type="checkbox" checked> 이동 시 시야 변화 및 장비 흔들림</label>
       <form method="dialog"><button class="action-button" type="submit">닫기</button></form>
     </dialog>
     <dialog id="controls-dialog" class="game-dialog" aria-labelledby="controls-title">
       <h2 id="controls-title">조작법</h2>
       <dl class="control-list">
         <dt>이동 · 점프</dt><dd>WASD · Space</dd>
+        <dt>달리기</dt><dd>Shift + WASD</dd>
         <dt>시점 회전</dt><dd>마우스</dd>
         <dt>스캔 켜기 · 끄기</dt><dd>R / 왼쪽 클릭</dd>
         <dt>장비 확인 · 상호작용</dt><dd>F · E</dd>
@@ -167,7 +168,7 @@
       retry.hidden = false;
       retry.onclick = () => location.reload();
     };
-    import('./main.js?v=staged-hints').catch(failed).finally(() => clearTimeout(timeout));
+    import('./main.js?v=sprint-view').catch(failed).finally(() => clearTimeout(timeout));
   </script>
 </body>
 </html>

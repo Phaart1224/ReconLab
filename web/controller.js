@@ -2,12 +2,12 @@ import { MathUtils, Vector3 } from 'three';
 import {
   ACCEL, BOB_LATERAL, BOB_VERTICAL, COLLISION_PASSES, COLLISION_STEP, DECEL,
   EYE_HEIGHT, GRAVITY, JUMP_SPEED, MAX_DT, MOUSE_SENSITIVITY,
-  PITCH_LIMIT, PLAYER_HEIGHT, PLAYER_RADIUS, WALK_SPEED, WALK_STEP_LENGTH,
-} from './config.js?v=footsteps';
+  PITCH_LIMIT, PLAYER_HEIGHT, PLAYER_RADIUS, SPRINT_SPEED, WALK_SPEED, WALK_STEP_LENGTH,
+} from './config.js?v=sprint-view';
 import { pushOut } from './physics.js';
 
 export const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
-// export const FAST_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+export const SPRINT_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 const CONTACT_EPSILON = 1e-5;
 
 export class WalkingController {
@@ -27,6 +27,7 @@ export class WalkingController {
     this.sensitivity = MOUSE_SENSITIVITY;
     this.bobEnabled = true;
     this.bobWeight = 0;
+    this.sprintMotion = 0;
     this.stride = 0;
     this.update(0);
   }
@@ -39,6 +40,7 @@ export class WalkingController {
   stop() {
     this.keys.clear();
     this.velocity.set(0, 0, 0);
+    this.sprintMotion = 0;
     this.verticalSpeed = 0;
     this.root.y = this.supportHeight();
     this.grounded = true;
@@ -74,9 +76,8 @@ export class WalkingController {
     const forward = Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
     const right = Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
     const isMoving = forward !== 0 || right !== 0;
-    // const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    // const speed = fast ? FAST_SPEED : WALK_SPEED;
-    const speed = WALK_SPEED;
+    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
 
@@ -88,6 +89,7 @@ export class WalkingController {
 
     this.bumped = false;
     const groundDistance = this.move(dt);
+    this.sprintMotion = sprinting && isMoving ? MathUtils.clamp(this.velocity.length() / SPRINT_SPEED, 0, 1) : 0;
     const nextStride = this.stride + groundDistance / WALK_STEP_LENGTH;
     const stepped = this.grounded && Math.floor(nextStride) > Math.floor(this.stride);
     // Two steps complete one lateral cycle. Keep phase bounded while preserving either foot.

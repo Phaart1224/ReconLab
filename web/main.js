@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import {
   CAMERA_NEAR, CAMERA_VFOV, DEVICE_PIXEL_RATIO, DISPLAY_CAMERA_FAR, DISPLAY_HEIGHT, DISPLAY_WIDTH,
-  FOOTSTEP_VOLUME, MOUSE_SENSITIVITY, SENSOR_CAMERA_FAR, SENSOR_VFOV, SENSOR_HEIGHT, SENSOR_WIDTH,
-} from './config.js?v=wide';
+  FOOTSTEP_VOLUME, MOUSE_SENSITIVITY, SENSOR_CAMERA_FAR, SENSOR_VFOV, SENSOR_HEIGHT, SENSOR_WIDTH, SPRINT_CAMERA_VFOV,
+} from './config.js?v=sprint-view';
 import { AdaptiveResolution } from './adaptive-resolution.js';
-import { MOVE_KEYS, WalkingController } from './controller.js?v=collapse';
-// import { FAST_KEYS } from './controller.js?v=collapse';
+import { MOVE_KEYS, SPRINT_KEYS, WalkingController } from './controller.js?v=sprint-view';
 import { GameSession, SessionMode, WorldMode } from './game.js?v=p1';
 import { createIndoorScene, createTestScene } from './indoor.js';
 import { ScanSession } from './scan.js?v=wide';
@@ -14,7 +13,7 @@ import { SensorPreview } from './sensor-preview.js';
 import { RgbdSensor } from './sensor.js?v=g8';
 import { Sound } from './sound.js?v=training-restored';
 import { applyLabEnvironment, DISPLAY_ONLY_LAYER, SENSOR_ONLY_LAYER } from './lab-art.js?v=training-restored';
-import { LiveScan, SCAN_WINDOW } from './live-scan.js';
+import { LiveScan, scanWindowScale } from './live-scan.js?v=sprint-view';
 import { createLab, labs } from './labs.js?v=staged-hints';
 import { ORIENTATION } from './orientation.js?v=staged-hints';
 import { StageManager } from './stage-manager.js?v=interlock';
@@ -104,7 +103,16 @@ const sensorCamera = new THREE.PerspectiveCamera(
   SENSOR_VFOV, SENSOR_WIDTH / SENSOR_HEIGHT, CAMERA_NEAR, SENSOR_CAMERA_FAR,
 );
 sensorCamera.layers.enable(SENSOR_ONLY_LAYER);
-viewport.style.setProperty('--scan-window', (SCAN_WINDOW * 100) + '%');
+let scanWindow = scanWindowScale();
+viewport.style.setProperty('--scan-window', `${scanWindow * 100}%`);
+
+function setDisplayFov(fov) {
+  if (fov === displayCamera.fov) return;
+  displayCamera.fov = fov;
+  displayCamera.updateProjectionMatrix();
+  scanWindow = scanWindowScale(fov);
+  viewport.style.setProperty('--scan-window', `${scanWindow * 100}%`);
+}
 let liveScan;
 const testScene = new URLSearchParams(location.search).get('testScene') === '1';
 const params = new URLSearchParams(location.search);
@@ -412,6 +420,7 @@ function suspendPlay() {
   lockRequested = false;
   controller.stop();
   controller.update(0);
+  setDisplayFov(CAMERA_VFOV);
   scan.pause();
   scanner.reset();
   reticle.classList.remove('scanning');
@@ -797,11 +806,9 @@ window.addEventListener('keydown', (event) => {
       }
     }
 
-  } else if (MOVE_KEYS.has(event.code)) {
+  } else if (MOVE_KEYS.has(event.code) || SPRINT_KEYS.has(event.code)) {
     event.preventDefault();
     controller.keys.add(event.code);
-  // } else if (FAST_KEYS.has(event.code)) {
-  //   controller.keys.add(event.code);
   } else if (event.code === 'Space') {
     event.preventDefault();
     if (!event.repeat && lab?.allowJump !== false) controller.jump();
@@ -988,6 +995,9 @@ renderer.setAnimationLoop((time) => {
   if (playing) {
     controller.bobEnabled = !reducedMotion;
     const stepped = controller.update(dt);
+    const targetFov = reducedMotion ? CAMERA_VFOV : THREE.MathUtils.lerp(CAMERA_VFOV, SPRINT_CAMERA_VFOV, controller.sprintMotion);
+    const fov = THREE.MathUtils.damp(displayCamera.fov, targetFov, 10, Math.min(dt, 0.05));
+    setDisplayFov(reducedMotion || Math.abs(fov - targetFov) < 0.03 ? targetFov : fov);
     if (stage.room.title) {
       const room = stage.room;
       if (room.hasFallen?.(controller.root)) {
@@ -1034,7 +1044,7 @@ renderer.setAnimationLoop((time) => {
     liveScan ??= new LiveScan();
     sensorCamera.position.copy(displayCamera.position);
     sensorCamera.quaternion.copy(displayCamera.quaternion);
-    liveScan.render(renderer, stage.room.scene, sensorCamera);
+    liveScan.render(renderer, stage.room.scene, sensorCamera, scanWindow);
   } else if (stage.room.digitalOnly || session.worldMode === WorldMode.DIGITAL) {
     stage.mapView.render(renderer, displayCamera, time, reducedMotion);
   }
